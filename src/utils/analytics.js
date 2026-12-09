@@ -1,0 +1,323 @@
+import { formatDateISO, getOffsetDateISO } from '../data/defaultData';
+
+export function parseTimeToMinutes(timeStr) {
+  if (!timeStr) return 0;
+  const [h, m] = timeStr.split(':').map(Number);
+  return h * 60 + m;
+}
+
+export function getScheduleForDate(schedule, dateObj = new Date()) {
+  const dow = dateObj.getDay();
+  return schedule.find((s) => s.day === dow) || schedule[0];
+}
+
+export function computeUserStats(state) {
+  const { attendance, examHistory, goals, schedule, peers } = state;
+  const records = Object.values(attendance);
+
+  // Attendance counts (only count scheduled study days or logged present/late/absent)
+  let presentCount = 0;
+  let lateCount = 0;
+  let absentCount = 0;
+  let excusedCount = 0;
+  let totalMinutes = 0;
+
+  for (const r of records) {
+    if (r.status === 'present') presentCount++;
+    else if (r.status === 'late') lateCount++;
+    else if (r.status === 'absent') absentCount++;
+    else if (r.status === 'excused') excusedCount++;
+    totalMinutes += Number(r.minutesStudied || 0);
+  }
+
+  const countedDays = presentCount + lateCount + absentCount;
+  const attendanceRate =
+    countedDays > 0 ? Math.round(((presentCount + lateCount) / countedDays) * 100) : 100;
+  const punctualityRate =
+    presentCount + lateCount > 0
+      ? Math.round((presentCount / (presentCount + lateCount)) * 100)
+      : 100;
+
+  // Current streak (consecutive non-absent scheduled days up to today or yesterday)
+  let streak = 0;
+  for (let i = 0; i >= -60; i--) {
+    const iso = getOffsetDateISO(i);
+    const rec = attendance[iso];
+    const dt = new Date();
+    dt.setDate(dt.getDate() + i);
+    const slot = getScheduleForDate(schedule, dt);
+
+    if (i === 0 && !rec) {
+      // Today hasn't checked in yet — don't break streak from yesterday
+      continue;
+    }
+    if (rec && (rec.status === 'present' || rec.status === 'late')) {
+      streak++;
+    } else if (!slot.enabled || (rec && (rec.status === 'rest' || rec.status === 'excused'))) {
+      // Rest or excused day preserves streak
+      continue;
+    } else {
+      break;
+    }
+  }
+
+  // Last 7 days study minutes & target
+  const last7Days = [];
+  let weeklyMinutes = 0;
+  let weeklyTargetMinutes = 0;
+  for (let i = -6; i <= 0; i++) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + i);
+    const iso = formatDateISO(dt);
+    const slot = getScheduleForDate(schedule, dt);
+    const rec = attendance[iso];
+    const mins = rec ? Number(rec.minutesStudied || 0) : 0;
+    const target = slot.enabled ? slot.targetMinutes : 0;
+    weeklyMinutes += mins;
+    weeklyTargetMinutes += target;
+    last7Days.push({
+      iso,
+      dayIndex: dt.getDay(),
+      dayNum: dt.getDate(),
+      minutes: mins,
+      target,
+      status: rec ? rec.status : i === 0 ? 'pending' : slot.enabled ? 'absent' : 'rest',
+      focus: slot.focus
+    });
+  }
+
+  // Last 28 days heatmap
+  const heatmap28 = [];
+  for (let i = -27; i <= 0; i++) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + i);
+    const iso = formatDateISO(dt);
+    const slot = getScheduleForDate(schedule, dt);
+    const rec = attendance[iso];
+    heatmap28.push({
+      iso,
+      dayNum: dt.getDate(),
+      monthShort: dt.getMonth() + 1,
+      status: rec ? rec.status : i === 0 ? 'pending' : slot.enabled ? 'unlogged' : 'rest',
+      minutes: rec ? Number(rec.minutesStudied || 0) : 0,
+      note: rec?.note || ''
+    });
+  }
+
+  // Exam averages & skill radar
+  const avgExamScore =
+    examHistory.length > 0
+      ? Math.round(examHistory.reduce((acc, e) => acc + e.score, 0) / examHistory.length)
+      : 0;
+
+  const lastExamDelta =
+    examHistory.length >= 2
+      ? examHistory[examHistory.length - 1].score - examHistory[examHistory.length - 2].score
+      : 0;
+
+  const skillSums = {
+    vocabulary: { sum: 0, count: 0 },
+    grammar: { sum: 0, count: 0 },
+    reading: { sum: 0, count: 0 },
+    listening: { sum: 0, count: 0 },
+    usage: { sum: 0, count: 0 }
+  };
+
+  for (const exam of examHistory) {
+    if (exam.skillBreakdown) {
+      for (const [k, v] of Object.entries(exam.skillBreakdown)) {
+        if (skillSums[k] && typeof v === 'number') {
+          skillSums[k].sum += v;
+          skillSums[k].count += 1;
+        }
+      }
+    }
+  }
+
+  const skillScores = {
+    vocabulary: skillSums.vocabulary.count
+      ? Math.round(skillSums.vocabulary.sum / skillSums.vocabulary.count)
+      : 55,
+    grammar: skillSums.grammar.count
+      ? Math.round(skillSums.grammar.sum / skillSums.grammar.count)
+      : 50,
+    reading: skillSums.reading.count
+      ? Math.round(skillSums.reading.sum / skillSums.reading.count)
+      : 60,
+    listening: skillSums.listening.count
+      ? Math.round(skillSums.listening.sum / skillSums.listening.count)
+      : 48,
+    usage: skillSums.usage.count
+      ? Math.round(skillSums.usage.sum / skillSums.usage.count)
+      : 52
+  };
+
+  // Weakest & Strongest skills
+  const skillEntries = Object.entries(skillScores).sort((a, b) => a[1] - b[1]);
+  const weakestSkill = skillEntries[0];
+  const strongestSkill = skillEntries[skillEntries.length - 1];
+
+  // Goal milestone XP
+  let completedMilestones = 0;
+  let totalMilestones = 0;
+  for (const g of goals) {
+    for (const m of g.milestones || []) {
+      totalMilestones++;
+      if (m.done) completedMilestones++;
+    }
+  }
+
+  // Total XP computation
+  const attendanceXp = presentCount * 50 + lateCount * 25;
+  const studyMinuteXp = Math.round(totalMinutes * 0.8);
+  const examXp = examHistory.reduce((acc, e) => acc + (e.xpEarned || Math.round(e.score * 1.5)), 0);
+  const milestoneXp = completedMilestones * 45;
+  const srsXp = Object.values(state.srsProgress || {}).reduce(
+    (acc, p) => acc + (p.reviews || 0) * 6,
+    0
+  );
+  const learnXp =
+    (state.completedLessons?.length || 0) * 60 +
+    (state.masteredCards?.length || 0) * 5 +
+    (state.writingJournal?.length || 0) * 20 +
+    (state.solvedPuzzles?.length || 0) * 15 +
+    (state.completedReaders?.length || 0) * 35 +
+    srsXp;
+  const totalXp = attendanceXp + studyMinuteXp + examXp + milestoneXp + learnXp;
+
+  // Tier calculation
+  const tier = getTierFromXp(totalXp);
+
+  // Build Combined Leaderboard
+  const youEntry = {
+    id: 'YOU',
+    isYou: true,
+    name: state.profile.name || 'អ្នក (You)',
+    role: 'គណនីរបស់អ្នក',
+    level: deriveEstimatedLevel(avgExamScore, totalXp),
+    xp: totalXp,
+    avgScore: avgExamScore,
+    weeklyHours: Number((weeklyMinutes / 60).toFixed(1)),
+    streak
+  };
+
+  const leaderboard = [...peers.map((p) => ({ ...p, isYou: false })), youEntry].sort(
+    (a, b) => b.xp - a.xp
+  );
+
+  const yourRank = leaderboard.findIndex((p) => p.isYou) + 1;
+  const nextRival = yourRank > 1 ? leaderboard[yourRank - 2] : null;
+  const xpGapToNext = nextRival ? Math.max(0, nextRival.xp - totalXp) : 0;
+
+  // Daily avg XP rate over recent 7 days (minimum 75/day baseline if studying)
+  const avgDailyMinutes = weeklyMinutes / 7;
+  const estimatedDailyXpGain = Math.max(60, Math.round(avgDailyMinutes * 0.8 + 45));
+  const estimatedDaysToOvertake =
+    nextRival && xpGapToNext > 0 ? Math.max(1, Math.ceil(xpGapToNext / estimatedDailyXpGain)) : 0;
+
+  // Yesterday missed check
+  const yesterdayIso = getOffsetDateISO(-1);
+  const yesterdayDate = new Date();
+  yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+  const yesterdaySlot = getScheduleForDate(schedule, yesterdayDate);
+  const missedYesterday =
+    yesterdaySlot.enabled &&
+    (!attendance[yesterdayIso] || attendance[yesterdayIso].status === 'absent');
+
+  return {
+    presentCount,
+    lateCount,
+    absentCount,
+    excusedCount,
+    attendanceRate,
+    punctualityRate,
+    streak,
+    totalMinutes,
+    weeklyMinutes,
+    weeklyTargetMinutes: Math.max(60, weeklyTargetMinutes),
+    last7Days,
+    heatmap28,
+    avgExamScore,
+    lastExamDelta,
+    skillScores,
+    weakestSkill,
+    strongestSkill,
+    completedMilestones,
+    totalMilestones,
+    totalXp,
+    tier,
+    leaderboard,
+    yourRank,
+    totalRanked: leaderboard.length,
+    nextRival,
+    xpGapToNext,
+    estimatedDaysToOvertake,
+    missedYesterday,
+    estimatedLevel: youEntry.level
+  };
+}
+
+export function getTierFromXp(xp) {
+  if (xp >= 3500) return { name: 'Master', km: 'កម្រិតកំពូល', color: '#7C3AED', bg: '#F5F3FF' };
+  if (xp >= 2600) return { name: 'Diamond', km: 'ពេជ្រ', color: '#0284C7', bg: '#E0F2FE' };
+  if (xp >= 1900) return { name: 'Platinum', km: 'ប្លាទីន', color: '#059669', bg: '#ECFDF5' };
+  if (xp >= 1200) return { name: 'Gold', km: 'មាស', color: '#D97706', bg: '#FEF3C7' };
+  if (xp >= 600) return { name: 'Silver', km: 'ប្រាក់', color: '#475569', bg: '#F1F5F9' };
+  return { name: 'Bronze', km: 'សំរឹទ្ធ', color: '#B45309', bg: '#FFEDD5' };
+}
+
+export function deriveEstimatedLevel(avgScore, xp) {
+  if (avgScore >= 88 && xp >= 2800) return 'B2';
+  if (avgScore >= 80 && xp >= 2000) return 'B1';
+  if (avgScore >= 72 && xp >= 1200) return 'A2+';
+  if (avgScore >= 60) return 'A2';
+  return 'A1+';
+}
+
+export function getGradeBadge(score) {
+  if (score >= 90) return { grade: 'A+', label: 'ល្អឥតខ្ចោះ', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+  if (score >= 80) return { grade: 'A', label: 'ល្អណាស់', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+  if (score >= 70) return { grade: 'B', label: 'ល្អ', color: 'text-blue-700 bg-blue-50 border-blue-200' };
+  if (score >= 60) return { grade: 'C', label: 'មធ្យម', color: 'text-amber-700 bg-amber-50 border-amber-200' };
+  return { grade: 'D', label: 'ត្រូវពង្រឹងបន្ថែម', color: 'text-rose-700 bg-rose-50 border-rose-200' };
+}
+
+export function playChime(type = 'success') {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    const now = ctx.currentTime;
+    if (type === 'success') {
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.11);
+      osc.frequency.setValueAtTime(783.99, now + 0.22);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.start(now);
+      osc.stop(now + 0.46);
+    } else {
+      osc.frequency.setValueAtTime(440, now);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+  } catch {
+    // Ignore audio context restriction
+  }
+}
+
+export function speakEnglish(text, rate = 0.95) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'en-US';
+  utter.rate = rate;
+  window.speechSynthesis.speak(utter);
+}

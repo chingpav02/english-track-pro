@@ -1,0 +1,793 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  LayoutDashboard,
+  BookOpen,
+  QrCode,
+  GraduationCap,
+  Trophy,
+  Printer,
+  Settings,
+  Flame,
+  Clock,
+  Menu,
+  X,
+  CheckCircle2,
+  BookOpenCheck,
+  BellRing,
+  BellOff,
+  AlertTriangle
+} from 'lucide-react';
+import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
+import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime } from './utils/analytics';
+import DashboardView from './components/DashboardView';
+import LearnView from './components/LearnView';
+import AttendanceView from './components/AttendanceView';
+import ExamsView from './components/ExamsView';
+import RankingGoalsView from './components/RankingGoalsView';
+import PrintDocsView from './components/PrintDocsView';
+import SettingsView from './components/SettingsView';
+
+const STORAGE_KEY = 'englishtrack_pro_v1';
+
+const NAV_ITEMS = [
+  { id: 'dashboard', label: 'ផ្ទាំងវិភាគ', sub: 'Analytics', icon: LayoutDashboard },
+  { id: 'learn', label: 'បន្ទប់រៀនអង់គ្លេស', sub: 'Lessons & Practice', icon: BookOpen },
+  { id: 'attendance', label: 'វត្តមាន & ស្គេន QR', sub: 'Check-in & Schedule', icon: QrCode },
+  { id: 'exams', label: 'ការប្រឡង & កំហុស', sub: 'Exams & Audio', icon: GraduationCap },
+  { id: 'ranking', label: 'ចំណាត់ថ្នាក់ & គោលដៅ', sub: 'Catch-up & Goals', icon: Trophy },
+  { id: 'print', label: 'ឯកសារ Print A4', sub: 'Offline Paper Docs', icon: Printer },
+  { id: 'settings', label: 'ការកំណត់ & Backup', sub: 'Profile & Data', icon: Settings }
+];
+
+export default function App() {
+  const [state, setState] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && parsed.profile && parsed.schedule) return parsed;
+      }
+    } catch {
+      // fallback to initial state
+    }
+    return createInitialState();
+  });
+
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [printTemplateId, setPrintTemplateId] = useState(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [alarmBanner, setAlarmBanner] = useState(null);
+  const [autoAbsentNotice, setAutoAbsentNotice] = useState([]);
+  const [firedAlarmKeys, setFiredAlarmKeys] = useState({});
+
+  const handleOpenPrintTemplate = (templateId) => {
+    setPrintTemplateId(templateId);
+    setActiveTab('print');
+  };
+  const [nowClock, setNowClock] = useState(() => new Date());
+
+  // Persist state to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // ignore quota error
+    }
+  }, [state]);
+
+  // Live clock every 15 seconds
+  useEffect(() => {
+    const id = setInterval(() => setNowClock(new Date()), 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  // Auto-Absent Detector for missed past scheduled days (checks last 7 days before today)
+  useEffect(() => {
+    if (state.profile.autoAbsentEnabled === false) return;
+    const newlyMarked = [];
+    const additions = {};
+    for (let offset = -7; offset <= -1; offset++) {
+      const dt = new Date();
+      dt.setDate(dt.getDate() + offset);
+      const iso = formatDateISO(dt);
+      const slot = getScheduleForDate(state.schedule, dt);
+      if (slot.enabled && !state.attendance[iso]) {
+        newlyMarked.push(iso);
+        additions[iso] = {
+          date: iso,
+          status: 'absent',
+          checkInTime: null,
+          checkOutTime: null,
+          minutesStudied: 0,
+          lateMinutes: 0,
+          method: 'auto-absent',
+          note: 'អវត្តមានស្វ័យប្រវត្តិ — មិនបានស្គេនចូលតាមកាលវិភាគ'
+        };
+      }
+    }
+    if (newlyMarked.length > 0) {
+      setState((prev) => ({
+        ...prev,
+        attendance: { ...prev.attendance, ...additions }
+      }));
+      setAutoAbsentNotice(newlyMarked);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const stats = useMemo(() => computeUserStats(state), [state]);
+  const todayIso = formatDateISO(nowClock);
+  const todaySlot = getScheduleForDate(state.schedule, nowClock);
+  const todayRec = state.attendance[todayIso];
+  const dayLabel = DAY_LABELS_KM[nowClock.getDay()];
+  const timeStr = `${String(nowClock.getHours()).padStart(2, '0')}:${String(
+    nowClock.getMinutes()
+  ).padStart(2, '0')}`;
+
+  // Study Schedule Alarm Monitor (5 min before & exact start time)
+  useEffect(() => {
+    if (state.profile.alarmEnabled === false) return;
+    if (!todaySlot.enabled) return;
+    if (todayRec && (todayRec.status === 'present' || todayRec.status === 'late')) return;
+
+    const nowMins = nowClock.getHours() * 60 + nowClock.getMinutes();
+    const startMins = parseTimeToMinutes(todaySlot.startTime);
+    const diff = startMins - nowMins;
+
+    const fireAlarm = (key, title, message) => {
+      if (firedAlarmKeys[key]) return;
+      setFiredAlarmKeys((prev) => ({ ...prev, [key]: true }));
+      setAlarmBanner({ title, message });
+      playChime('success');
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(title, { body: message });
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    if (diff === 5) {
+      fireAlarm(
+        `${todayIso}-pre5`,
+        `ជិតដល់ម៉ោងរៀនអង់គ្លេសហើយ! (${todaySlot.startTime})`,
+        `នៅសល់ ៥ នាទីទៀតដល់ម៉ោងរៀន "${todaySlot.focus}" — ត្រៀមស្គេន QR ចូលរៀនឱ្យទាន់ម៉ោង!`
+      );
+    } else if (diff === 0) {
+      fireAlarm(
+        `${todayIso}-start`,
+        `ដល់ម៉ោងរៀនអង់គ្លេសហើយ! (${todaySlot.startTime})`,
+        `សូមស្គេន QR ចូលរៀនឥឡូវនេះ ដើម្បីកុំឱ្យជាប់ «យឺត» និងរក្សា Streak ${stats.streak} ថ្ងៃរបស់អ្នក!`
+      );
+    }
+  }, [nowClock, todayIso, todaySlot, todayRec, state.profile.alarmEnabled, firedAlarmKeys, stats.streak]);
+
+  const handleTriggerTestAlarm = () => {
+    const title = `សំឡេងរោទិ៍ដាស់តឿនម៉ោងរៀន (${todaySlot.startTime})`;
+    const message = `ប្រធានបទថ្ងៃនេះ៖ ${todaySlot.focus} — ត្រៀមស្គេន QR ចូលរៀនទាន់ម៉ោង!`;
+    setAlarmBanner({ title, message });
+    playChime('success');
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        new Notification(title, { body: message });
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  // Handlers
+  const handleUpdateAttendance = (dateIso, record) => {
+    setState((prev) => ({
+      ...prev,
+      attendance: { ...prev.attendance, [dateIso]: record }
+    }));
+  };
+
+  const handleUpdateSchedule = (newSchedule) => {
+    setState((prev) => ({ ...prev, schedule: newSchedule }));
+  };
+
+  const handleUpdateProfile = (newProfile) => {
+    setState((prev) => ({ ...prev, profile: newProfile }));
+  };
+
+  const handleCompleteExam = (examRecord, newMistakes) => {
+    setState((prev) => ({
+      ...prev,
+      examHistory: [...prev.examHistory, examRecord],
+      mistakeBank: [...newMistakes, ...prev.mistakeBank]
+    }));
+  };
+
+  const handleLogExternalExam = (examRecord) => {
+    setState((prev) => ({
+      ...prev,
+      examHistory: [...prev.examHistory, examRecord]
+    }));
+  };
+
+  const handleToggleMistakeMastered = (mistakeId) => {
+    setState((prev) => ({
+      ...prev,
+      mistakeBank: prev.mistakeBank.map((m) =>
+        m.id === mistakeId ? { ...m, mastered: !m.mastered } : m
+      )
+    }));
+  };
+
+  const handleDeleteMistake = (mistakeId) => {
+    setState((prev) => ({
+      ...prev,
+      mistakeBank: prev.mistakeBank.filter((m) => m.id !== mistakeId)
+    }));
+  };
+
+  const handleAddPeer = (peer) => {
+    setState((prev) => ({ ...prev, peers: [...prev.peers, peer] }));
+  };
+
+  const handleDeletePeer = (peerId) => {
+    setState((prev) => ({ ...prev, peers: prev.peers.filter((p) => p.id !== peerId) }));
+  };
+
+  const handleAddGoal = (goal) => {
+    setState((prev) => ({ ...prev, goals: [goal, ...prev.goals] }));
+  };
+
+  const handleUpdateGoal = (updatedGoal) => {
+    setState((prev) => ({
+      ...prev,
+      goals: prev.goals.map((g) => (g.id === updatedGoal.id ? updatedGoal : g))
+    }));
+  };
+
+  const handleDeleteGoal = (goalId) => {
+    setState((prev) => ({ ...prev, goals: prev.goals.filter((g) => g.id !== goalId) }));
+  };
+
+  const handleAddPrintableDoc = (doc) => {
+    setState((prev) => ({ ...prev, printableDocs: [doc, ...prev.printableDocs] }));
+  };
+
+  const handleUpdatePrintableDoc = (updatedDoc) => {
+    setState((prev) => ({
+      ...prev,
+      printableDocs: prev.printableDocs.map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
+    }));
+  };
+
+  const handleDeletePrintableDoc = (docId) => {
+    setState((prev) => ({
+      ...prev,
+      printableDocs: prev.printableDocs.filter((d) => d.id !== docId)
+    }));
+  };
+
+  const handleCompleteLesson = (lesson) => {
+    const now = new Date();
+    const iso = formatDateISO(now);
+    const timeStrNow = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    setState((prev) => {
+      const prevCompleted = prev.completedLessons || [];
+      const nextCompleted = prevCompleted.includes(lesson.id)
+        ? prevCompleted
+        : [...prevCompleted, lesson.id];
+      const existingRec = prev.attendance[iso];
+      return {
+        ...prev,
+        completedLessons: nextCompleted,
+        attendance: {
+          ...prev.attendance,
+          [iso]: {
+            date: iso,
+            status: existingRec?.status && existingRec.status !== 'absent' ? existingRec.status : 'present',
+            checkInTime: existingRec?.checkInTime || timeStrNow,
+            checkOutTime: timeStrNow,
+            minutesStudied: (existingRec?.minutesStudied || 0) + (lesson.durationMin || 15),
+            lateMinutes: existingRec?.lateMinutes || 0,
+            method: existingRec?.method || 'lesson',
+            note: `រៀនចប់៖ ${lesson.title}`
+          }
+        }
+      };
+    });
+  };
+
+  const handleToggleFlashcardMastered = (cardId) => {
+    setState((prev) => {
+      const curr = prev.masteredCards || [];
+      const next = curr.includes(cardId) ? curr.filter((id) => id !== cardId) : [...curr, cardId];
+      return { ...prev, masteredCards: next };
+    });
+  };
+
+  const handleRateSrsCard = (cardId, srsData, rating) => {
+    setState((prev) => {
+      const mastered = prev.masteredCards || [];
+      const nextMastered =
+        rating === 'easy' && !mastered.includes(cardId) ? [...mastered, cardId] : mastered;
+      return {
+        ...prev,
+        masteredCards: nextMastered,
+        srsProgress: {
+          ...(prev.srsProgress || {}),
+          [cardId]: srsData
+        }
+      };
+    });
+  };
+
+  const handleAddCustomWord = (wordItem, alsoAddToPrint = true) => {
+    setState((prev) => {
+      const existingCustom = prev.customWords || [];
+      const dupCustom = existingCustom.some(
+        (w) => w.en.toLowerCase() === wordItem.en.toLowerCase()
+      );
+      const nextCustom = dupCustom ? existingCustom : [wordItem, ...existingCustom];
+
+      let nextDocs = prev.printableDocs || [];
+      if (alsoAddToPrint) {
+        if (nextDocs.length === 0) {
+          nextDocs = [
+            {
+              id: `doc-${Date.now()}`,
+              title: 'វាក្យសព្ទផ្ទាល់ខ្លួនសម្រាប់ Print A4',
+              subtitle: 'ពាក្យដែលអ្នកបានកត់ចូលពីបន្ទប់រៀន និងអត្ថបទអាន',
+              category: 'vocab',
+              layout: 'table',
+              updatedAt: formatDateISO(new Date()),
+              items: [{ id: `vi-${Date.now()}`, ...wordItem, checked: false }]
+            }
+          ];
+        } else {
+          const first = nextDocs[0];
+          const dupDoc = first.items.some(
+            (i) => i.en.toLowerCase() === wordItem.en.toLowerCase()
+          );
+          if (!dupDoc) {
+            nextDocs = [
+              {
+                ...first,
+                updatedAt: formatDateISO(new Date()),
+                items: [{ id: `vi-${Date.now()}`, ...wordItem, checked: false }, ...first.items]
+              },
+              ...nextDocs.slice(1)
+            ];
+          }
+        }
+      }
+
+      return {
+        ...prev,
+        customWords: nextCustom,
+        printableDocs: nextDocs
+      };
+    });
+  };
+
+  const handleSolvePuzzle = (puzzleId) => {
+    setState((prev) => {
+      const curr = prev.solvedPuzzles || [];
+      if (curr.includes(puzzleId)) return prev;
+      return { ...prev, solvedPuzzles: [...curr, puzzleId] };
+    });
+  };
+
+  const handleCompleteReader = (readerId) => {
+    setState((prev) => {
+      const curr = prev.completedReaders || [];
+      if (curr.includes(readerId)) return prev;
+      return { ...prev, completedReaders: [...curr, readerId] };
+    });
+  };
+
+  const handleSaveWritingEntry = (entry) => {
+    setState((prev) => ({
+      ...prev,
+      writingJournal: [entry, ...(prev.writingJournal || [])]
+    }));
+  };
+
+  const handleDeleteWritingEntry = (entryId) => {
+    setState((prev) => ({
+      ...prev,
+      writingJournal: (prev.writingJournal || []).filter((e) => e.id !== entryId)
+    }));
+  };
+
+  const handleExportVocabToPrint = (vocabItem) => {
+    setState((prev) => {
+      const docs = prev.printableDocs || [];
+      if (docs.length === 0) {
+        return {
+          ...prev,
+          printableDocs: [
+            {
+              id: `doc-${Date.now()}`,
+              title: 'វាក្យសព្ទរៀនប្រចាំថ្ងៃ (ពីបន្ទប់រៀន)',
+              subtitle: 'ពាក្យដែលបានផ្ញើចេញពីមេរៀនសម្រាប់ព្រីនមើលខាងក្រៅ',
+              category: 'vocab',
+              layout: 'table',
+              updatedAt: formatDateISO(new Date()),
+              items: [{ id: `vi-${Date.now()}`, ...vocabItem, checked: false }]
+            }
+          ]
+        };
+      }
+      const firstDoc = docs[0];
+      const exists = firstDoc.items.some(
+        (i) => i.en.toLowerCase() === vocabItem.en.toLowerCase()
+      );
+      if (exists) return prev;
+      const updatedFirst = {
+        ...firstDoc,
+        updatedAt: formatDateISO(new Date()),
+        items: [...firstDoc.items, { id: `vi-${Date.now()}`, ...vocabItem, checked: false }]
+      };
+      return {
+        ...prev,
+        printableDocs: [updatedFirst, ...docs.slice(1)]
+      };
+    });
+  };
+
+  const handleStartFresh = () => {
+    const fresh = createInitialState();
+    setState({
+      ...fresh,
+      attendance: {},
+      examHistory: [],
+      mistakeBank: [],
+      completedLessons: [],
+      masteredCards: [],
+      srsProgress: {},
+      customWords: [],
+      solvedPuzzles: [],
+      completedReaders: [],
+      writingJournal: []
+    });
+  };
+
+  const handleResetDemo = () => {
+    setState(createInitialState());
+  };
+
+  const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+
+  return (
+    <div className="min-h-screen flex bg-[#F5F7FB] text-slate-900">
+      {/* Desktop Sidebar (hidden on print) */}
+      <aside className="no-print hidden lg:flex lg:flex-col lg:w-68 bg-white border-r border-slate-200/90 fixed inset-y-0 left-0 z-30">
+        {/* Brand */}
+        <div className="p-5 border-b border-slate-100 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/25">
+            <BookOpenCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="font-extrabold text-slate-900 tracking-tight leading-tight">
+              EnglishTrack <span className="text-blue-600">Pro</span>
+            </div>
+            <div className="text-[11px] text-slate-500">ប្រព័ន្ធតាមដានអង់គ្លេសផ្ទាល់ខ្លួន</div>
+          </div>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition cursor-pointer ${
+                  active
+                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
+                    : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
+                }`}
+              >
+                <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                <div>
+                  <div className="text-xs font-bold leading-snug">{item.label}</div>
+                  <div className={`text-[10px] ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                    {item.sub}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom Compact Profile Rank Card */}
+        <div className="p-4 border-t border-slate-100">
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-800 truncate">{state.profile.name}</span>
+              <span
+                className="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
+                style={{ backgroundColor: stats.tier.bg, color: stats.tier.color }}
+              >
+                #{stats.yourRank} • {stats.tier.name}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono-num">
+              <span className="flex items-center gap-1 text-amber-600 font-bold">
+                <Flame className="w-3.5 h-3.5" /> {stats.streak} ថ្ងៃ
+              </span>
+              <span className="font-bold text-slate-700">{stats.totalXp} XP</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Drawer Navigation */}
+      {mobileMenuOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <div className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl flex flex-col z-10">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center">
+                  <BookOpenCheck className="w-5 h-5" />
+                </div>
+                <span className="font-extrabold text-slate-900">EnglishTrack Pro</span>
+              </div>
+              <button
+                onClick={() => setMobileMenuOpen(false)}
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <nav className="p-3 space-y-1 flex-1">
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const active = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left ${
+                      active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Icon className="w-5 h-5" />
+                    <span className="text-xs font-bold">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 lg:pl-68 min-w-0 flex flex-col">
+        {/* Top Bar (hidden on print) */}
+        <header className="no-print sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3.5">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div>
+                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
+                  {currentNav.label}
+                </h1>
+                <p className="text-[11px] text-slate-500 hidden sm:block">
+                  ថ្ងៃ{dayLabel.full} ({todayIso}) • ម៉ោងរៀនថ្ងៃនេះ៖{' '}
+                  {todaySlot.enabled ? `${todaySlot.startTime}–${todaySlot.endTime}` : 'ថ្ងៃសម្រាក'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              {/* Alarm Quick Toggle Bell */}
+              <button
+                onClick={() =>
+                  handleUpdateProfile({
+                    ...state.profile,
+                    alarmEnabled: state.profile.alarmEnabled === false
+                  })
+                }
+                title={
+                  state.profile.alarmEnabled === false
+                    ? 'ដាស់តឿនម៉ោងរៀនកំពុងបិទ (ចុចដើម្បីបើក)'
+                    : 'ដាស់តឿនម៉ោងរៀនកំពុងបើក (5 នាទីមុនម៉ោង)'
+                }
+                className={`p-2 rounded-xl border transition cursor-pointer ${
+                  state.profile.alarmEnabled === false
+                    ? 'bg-slate-100 border-slate-200 text-slate-400'
+                    : 'bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100'
+                }`}
+              >
+                {state.profile.alarmEnabled === false ? (
+                  <BellOff className="w-4 h-4" />
+                ) : (
+                  <BellRing className="w-4 h-4" />
+                )}
+              </button>
+
+              {/* Live Clock Pill */}
+              <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-mono-num font-bold">
+                <Clock className="w-3.5 h-3.5 text-slate-500" />
+                {timeStr}
+              </div>
+
+              {/* Today Check-in Status / Quick Jump */}
+              {todayRec && (todayRec.status === 'present' || todayRec.status === 'late') ? (
+                <button
+                  onClick={() => setActiveTab('attendance')}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">បានចូលរៀន</span> ({todayRec.minutesStudied}m)
+                </button>
+              ) : (
+                <button
+                  onClick={() => setActiveTab('attendance')}
+                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                  ស្គេនចូលរៀន
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Page Body */}
+        <main className="flex-1 p-4 sm:p-6">
+          <div className="max-w-7xl mx-auto space-y-4">
+            {/* Study Alarm Banner */}
+            {alarmBanner && (
+              <div className="no-print rounded-2xl bg-amber-500 text-white p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <BellRing className="w-5 h-5 shrink-0 mt-0.5 animate-bounce" />
+                  <div>
+                    <div className="text-sm font-extrabold">{alarmBanner.title}</div>
+                    <div className="text-xs text-amber-50 mt-0.5">{alarmBanner.message}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setAlarmBanner(null);
+                      setActiveTab('attendance');
+                    }}
+                    className="px-3.5 py-1.5 rounded-xl bg-white text-amber-800 text-xs font-bold hover:bg-amber-50 cursor-pointer"
+                  >
+                    ស្គេនចូលរៀនឥឡូវ
+                  </button>
+                  <button
+                    onClick={() => setAlarmBanner(null)}
+                    className="px-2.5 py-1.5 rounded-xl bg-amber-600/70 text-white text-xs font-semibold hover:bg-amber-700 cursor-pointer"
+                  >
+                    បិទ
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Auto-Absent Alert Banner */}
+            {autoAbsentNotice.length > 0 && (
+              <div className="no-print rounded-2xl bg-rose-50 border border-rose-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5 text-rose-900">
+                  <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <div className="font-bold">
+                      ប្រព័ន្ធបានកត់ «អវត្តមាន» ដោយស្វ័យប្រវត្តិចំនួន {autoAbsentNotice.length} ថ្ងៃដែលរំលងម៉ោងរៀន៖{' '}
+                      <span className="font-mono-num">{autoAbsentNotice.join(', ')}</span>
+                    </div>
+                    <div className="text-rose-700 mt-0.5">
+                      បើថ្ងៃនោះអ្នកមានធុរៈចាំបាច់ អ្នកអាចចូលប្រតិទិនវត្តមានដើម្បីប្ដូរជា «សុំច្បាប់» ឬកត់ម៉ោងសងវិញបាន។
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      setAutoAbsentNotice([]);
+                      setActiveTab('attendance');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    ពិនិត្យប្រតិទិន
+                  </button>
+                  <button
+                    onClick={() => setAutoAbsentNotice([])}
+                    className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
+                  >
+                    យល់ព្រម
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'dashboard' && (
+              <DashboardView state={state} stats={stats} onNavigate={setActiveTab} />
+            )}
+            {activeTab === 'learn' && (
+              <LearnView
+                state={state}
+                onCompleteLesson={handleCompleteLesson}
+                onToggleFlashcardMastered={handleToggleFlashcardMastered}
+                onRateSrsCard={handleRateSrsCard}
+                onAddCustomWord={handleAddCustomWord}
+                onSolvePuzzle={handleSolvePuzzle}
+                onCompleteReader={handleCompleteReader}
+                onSaveWritingEntry={handleSaveWritingEntry}
+                onDeleteWritingEntry={handleDeleteWritingEntry}
+                onExportVocabToPrint={handleExportVocabToPrint}
+                onOpenPrintTemplate={handleOpenPrintTemplate}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === 'attendance' && (
+              <AttendanceView
+                state={state}
+                stats={stats}
+                onUpdateAttendance={handleUpdateAttendance}
+                onUpdateSchedule={handleUpdateSchedule}
+                onUpdateProfile={handleUpdateProfile}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === 'exams' && (
+              <ExamsView
+                state={state}
+                onCompleteExam={handleCompleteExam}
+                onToggleMistakeMastered={handleToggleMistakeMastered}
+                onDeleteMistake={handleDeleteMistake}
+                onLogExternalExam={handleLogExternalExam}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === 'ranking' && (
+              <RankingGoalsView
+                state={state}
+                stats={stats}
+                onAddPeer={handleAddPeer}
+                onDeletePeer={handleDeletePeer}
+                onAddGoal={handleAddGoal}
+                onUpdateGoal={handleUpdateGoal}
+                onDeleteGoal={handleDeleteGoal}
+              />
+            )}
+            {activeTab === 'print' && (
+              <PrintDocsView
+                state={state}
+                stats={stats}
+                initialTemplateId={printTemplateId}
+                onAddPrintableDoc={handleAddPrintableDoc}
+                onUpdatePrintableDoc={handleUpdatePrintableDoc}
+                onDeletePrintableDoc={handleDeletePrintableDoc}
+              />
+            )}
+            {activeTab === 'settings' && (
+              <SettingsView
+                state={state}
+                onUpdateProfile={handleUpdateProfile}
+                onTestAlarm={handleTriggerTestAlarm}
+                onImportState={setState}
+                onResetDemo={handleResetDemo}
+                onStartFresh={handleStartFresh}
+              />
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,17 @@
+{
+  "name": "EnglishTrack Pro — ប្រព័ន្ធរៀនអង់គ្លេសផ្ទាល់ខ្លួន",
+  "short_name": "EnglishTrack",
+  "description": "Personal English Learning Studio, QR Attendance, Exams, Peer Ranking & Printable A4 Study Sheets",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7FB",
+  "theme_color": "#2563EB",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
