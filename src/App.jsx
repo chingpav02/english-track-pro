@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  LayoutDashboard,
+  Home,
+  BarChart3,
   BookOpen,
   QrCode,
   GraduationCap,
@@ -9,7 +10,6 @@ import {
   Settings,
   Flame,
   Clock,
-  Menu,
   X,
   CheckCircle2,
   BookOpenCheck,
@@ -20,7 +20,8 @@ import {
   Pause,
   Save,
   Volume2,
-  Cloud
+  Cloud,
+  LayoutGrid
 } from 'lucide-react';
 import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
 import {
@@ -35,6 +36,7 @@ import {
 } from './utils/analytics';
 import { decodeSyncToken, mergeAppStates } from './utils/sync';
 import DashboardView from './components/DashboardView';
+import AnalyticsView from './components/AnalyticsView';
 import LearnView from './components/LearnView';
 import ChineseLearnView from './components/ChineseLearnView';
 import AttendanceView from './components/AttendanceView';
@@ -51,14 +53,17 @@ const TAB_STORAGE_KEY = 'englishtrack_tab_v1';
 const SYNC_CODE_STORAGE_KEY = 'englishtrack_synccode_v1';
 
 const NAV_ITEMS = [
-  { id: 'dashboard', label: 'ផ្ទាំងវិភាគ', sub: 'Analytics', icon: LayoutDashboard },
-  { id: 'learn', label: 'បន្ទប់រៀន', sub: 'Lessons & Practice', icon: BookOpen },
-  { id: 'attendance', label: 'វត្តមាន & ស្គេន QR', sub: 'Check-in & Schedule', icon: QrCode },
-  { id: 'exams', label: 'ការប្រឡង & កំហុស', sub: 'Exams & Audio', icon: GraduationCap },
-  { id: 'ranking', label: 'ចំណាត់ថ្នាក់ & គោលដៅ', sub: 'Catch-up & Goals', icon: Trophy },
-  { id: 'print', label: 'ឯកសារ Print A4', sub: 'Offline Paper Docs', icon: Printer },
-  { id: 'settings', label: 'ការកំណត់ & Backup', sub: 'Profile & Data', icon: Settings }
+  { id: 'dashboard', label: 'ទំព័រដើម', mobileTitle: 'LangTrack Pro', sub: 'Home Hub', icon: Home },
+  { id: 'learn', label: 'បន្ទប់រៀន', mobileTitle: 'បន្ទប់រៀន', sub: 'Lessons & Practice', icon: BookOpen },
+  { id: 'attendance', label: 'វត្តមាន & ស្គេន QR', mobileTitle: 'វត្តមាន & QR', sub: 'Check-in & Schedule', icon: QrCode },
+  { id: 'exams', label: 'ការប្រឡង & កំហុស', mobileTitle: 'ការប្រឡង', sub: 'Exams & Audio', icon: GraduationCap },
+  { id: 'analytics', label: 'វិភាគលម្អិត', mobileTitle: 'វិភាគលម្អិត', sub: 'Charts & Radar', icon: BarChart3 },
+  { id: 'ranking', label: 'ចំណាត់ថ្នាក់ & គោលដៅ', mobileTitle: 'ចំណាត់ថ្នាក់', sub: 'Catch-up & Goals', icon: Trophy },
+  { id: 'print', label: 'ឯកសារ Print A4', mobileTitle: 'Print A4', sub: 'Offline Paper Docs', icon: Printer },
+  { id: 'settings', label: 'ការកំណត់ & Backup', mobileTitle: 'ការកំណត់', sub: 'Profile & Data', icon: Settings }
 ];
+
+const MORE_TAB_IDS = ['analytics', 'ranking', 'print', 'settings'];
 
 export default function App() {
   const [state, setState] = useState(() => {
@@ -126,7 +131,7 @@ export default function App() {
   useEffect(() => {
     return subscribeAudioStatus(setAudioStatus);
   }, []);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [alarmBanner, setAlarmBanner] = useState(null);
   const [autoAbsentNotice, setAutoAbsentNotice] = useState([]);
   const [firedAlarmKeys, setFiredAlarmKeys] = useState({});
@@ -934,181 +939,223 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Mobile Drawer Navigation */}
-      {mobileMenuOpen && (
-        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
+      {/* Mobile Slide-Up "More" Bottom Sheet (hidden on desktop & print) */}
+      {moreSheetOpen && (
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex flex-col justify-end">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
+            onClick={() => setMoreSheetOpen(false)}
           />
-          <div className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl flex flex-col z-10">
-            <div className="p-4 border-b border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div
-                    className={`w-9 h-9 rounded-xl text-white flex items-center justify-center ${
-                      activeLang === 'zh' ? 'bg-red-600' : 'bg-blue-600'
-                    }`}
-                  >
-                    <BookOpenCheck className="w-5 h-5" />
-                  </div>
-                  <span className="font-extrabold text-slate-900">LangTrack Pro</span>
+          <div className="relative z-10 bg-white rounded-t-3xl shadow-2xl px-5 pt-3 pb-6 safe-bottom animate-sheet-up max-h-[85vh] overflow-y-auto">
+            {/* Drag Handle */}
+            <div className="w-11 h-1.5 rounded-full bg-slate-200 mx-auto mb-4" />
+
+            {/* Profile & Rank Mini Header */}
+            <div className="flex items-center justify-between gap-3 mb-4 pb-3.5 border-b border-slate-100">
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-2xl text-white flex items-center justify-center shrink-0 ${
+                    activeLang === 'zh'
+                      ? 'bg-gradient-to-br from-red-600 to-rose-600'
+                      : 'bg-gradient-to-br from-blue-600 to-indigo-600'
+                  }`}
+                >
+                  <BookOpenCheck className="w-5 h-5" />
                 </div>
-                <button
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 truncate">{state.profile.name}</div>
+                  <div className="flex items-center gap-2 text-[11px] font-mono-num text-slate-500">
+                    <span className="font-bold text-slate-700">#{stats.yourRank} • {stats.tier.name}</span>
+                    <span>•</span>
+                    <span className="text-amber-600 font-bold flex items-center gap-0.5">
+                      <Flame className="w-3 h-3" /> {stats.streak}d
+                    </span>
+                    <span>•</span>
+                    <span>{stats.totalXp} XP</span>
+                  </div>
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
-                <button
-                  onClick={() => setActiveLang('en')}
-                  className={`py-1.5 rounded-lg text-xs font-extrabold ${
-                    activeLang === 'en' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
-                  }`}
-                >
-                  EN អង់គ្លេស
-                </button>
-                <button
-                  onClick={() => setActiveLang('zh')}
-                  className={`py-1.5 rounded-lg text-xs font-extrabold ${
-                    activeLang === 'zh' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500'
-                  }`}
-                >
-                  中文 ភាសាចិន
-                </button>
-              </div>
+              <button
+                onClick={() => setMoreSheetOpen(false)}
+                className="p-2 rounded-xl bg-slate-100 text-slate-500 hover:bg-slate-200 cursor-pointer"
+                aria-label="បិទ"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <nav className="p-3 space-y-1 flex-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                const activeBg = activeLang === 'zh' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white';
+
+            {/* Secondary Destinations Grid */}
+            <div className="grid grid-cols-2 gap-2.5 mb-4">
+              {[
+                {
+                  id: 'analytics',
+                  label: 'វិភាគលម្អិត',
+                  desc: 'ក្រាហ្វ • រ៉ាដា • ២៨ ថ្ងៃ',
+                  icon: BarChart3,
+                  tint: 'bg-indigo-50 text-indigo-600'
+                },
+                {
+                  id: 'ranking',
+                  label: 'ចំណាត់ថ្នាក់ & គោលដៅ',
+                  desc: 'តាមទាន់មិត្តភក្ដិ',
+                  icon: Trophy,
+                  tint: 'bg-amber-50 text-amber-600'
+                },
+                {
+                  id: 'print',
+                  label: 'ឯកសារ Print A4',
+                  desc: 'ក្រដាសមើលខាងក្រៅ',
+                  icon: Printer,
+                  tint: 'bg-slate-100 text-slate-700'
+                },
+                {
+                  id: 'settings',
+                  label: 'ការកំណត់ & Backup',
+                  desc: 'ឈ្មោះ • កាលវិភាគ',
+                  icon: Settings,
+                  tint: 'bg-blue-50 text-blue-600'
+                }
+              ].map((tile) => {
+                const TileIcon = tile.icon;
+                const isActive = activeTab === tile.id;
                 return (
                   <button
-                    key={item.id}
+                    key={tile.id}
                     onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
+                      setActiveTab(tile.id);
+                      setMoreSheetOpen(false);
                     }}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left ${
-                      active ? activeBg : 'text-slate-700 hover:bg-slate-100'
+                    className={`p-3.5 rounded-2xl border text-left transition active:scale-[0.98] cursor-pointer ${
+                      isActive
+                        ? activeLang === 'zh'
+                          ? 'bg-red-50/70 border-red-300 ring-1 ring-red-200'
+                          : 'bg-blue-50/70 border-blue-300 ring-1 ring-blue-200'
+                        : 'bg-white border-slate-200/80 hover:bg-slate-50'
                     }`}
                   >
-                    <Icon className="w-5 h-5" />
-                    <span className="text-xs font-bold">
-                      {item.id === 'learn'
-                        ? activeLang === 'zh'
-                          ? 'បន្ទប់រៀនចិន (HSK)'
-                          : 'បន្ទប់រៀនអង់គ្លេស'
-                        : item.label}
-                    </span>
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-2 ${tile.tint}`}>
+                      <TileIcon className="w-4 h-4" />
+                    </div>
+                    <div className="text-xs font-extrabold text-slate-900">{tile.label}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">{tile.desc}</div>
                   </button>
                 );
               })}
-            </nav>
+            </div>
+
+            {/* Quick Utilities Row: Sync & Study Alarm Toggle */}
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setSyncModalOpen(true);
+                }}
+                className="flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 active:scale-[0.98] transition cursor-pointer"
+              >
+                <span className="flex items-center gap-2 text-xs font-extrabold">
+                  <Cloud className="w-4 h-4 text-emerald-600" />
+                  Sync ឧបករណ៍
+                </span>
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-white text-emerald-700">
+                  {cloudStatus.configured && syncCode ? 'ON' : 'QR'}
+                </span>
+              </button>
+
+              <button
+                onClick={() =>
+                  handleUpdateProfile({
+                    ...state.profile,
+                    alarmEnabled: state.profile.alarmEnabled === false
+                  })
+                }
+                className={`flex items-center justify-between gap-2 px-3.5 py-3 rounded-2xl border active:scale-[0.98] transition cursor-pointer ${
+                  state.profile.alarmEnabled === false
+                    ? 'bg-slate-50 border-slate-200 text-slate-600'
+                    : 'bg-amber-50 border-amber-200/80 text-amber-800'
+                }`}
+              >
+                <span className="flex items-center gap-2 text-xs font-extrabold">
+                  {state.profile.alarmEnabled === false ? (
+                    <BellOff className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <BellRing className="w-4 h-4 text-amber-600" />
+                  )}
+                  ដាស់តឿន
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
+                    state.profile.alarmEnabled === false
+                      ? 'bg-slate-200 text-slate-600'
+                      : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {state.profile.alarmEnabled === false ? 'បិទ' : 'បើក'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-68 min-w-0 flex flex-col">
-        {/* Top Bar (hidden on print) */}
-        <header className="no-print sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3.5">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+        {/* Top Bar — Ultra-clean on Mobile, Full controls on Desktop (hidden on print) */}
+        <header className="no-print sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 lg:py-3.5">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2.5">
+            {/* Left: Brand Icon on Mobile + Clean Page Title */}
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
-                onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50"
+                onClick={() => setActiveTab('dashboard')}
+                className={`lg:hidden w-8 h-8 rounded-xl text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer ${
+                  activeLang === 'zh'
+                    ? 'bg-gradient-to-br from-red-600 to-rose-600'
+                    : 'bg-gradient-to-br from-blue-600 to-indigo-600'
+                }`}
+                aria-label="ទំព័រដើម"
               >
-                <Menu className="w-5 h-5" />
+                <BookOpenCheck className="w-4 h-4" />
               </button>
-              <div>
-                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
+              <div className="min-w-0">
+                <h1 className="text-[15px] sm:text-lg font-extrabold text-slate-900 leading-tight truncate">
                   {activeTab === 'learn'
                     ? activeLang === 'zh'
-                      ? 'បន្ទប់រៀនភាសាចិន (HSK 1–3)'
-                      : 'បន្ទប់រៀនភាសាអង់គ្លេស (A1–B1)'
-                    : currentNav.label}
+                      ? 'រៀនភាសាចិន (HSK)'
+                      : 'រៀនភាសាអង់គ្លេស'
+                    : (
+                      <>
+                        <span className="sm:hidden">{currentNav.mobileTitle || currentNav.label}</span>
+                        <span className="hidden sm:inline">{currentNav.label}</span>
+                      </>
+                    )}
                 </h1>
-                <p className="text-[11px] text-slate-500 hidden sm:block">
+                <p className="text-[11px] text-slate-500 hidden lg:block">
                   ថ្ងៃ{dayLabel.full} ({todayIso}) • ម៉ោងរៀនថ្ងៃនេះ៖{' '}
                   {todaySlot.enabled ? `${todaySlot.startTime}–${todaySlot.endTime}` : 'ថ្ងៃសម្រាក'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
-              {/* Mobile/Compact Language Switcher Pill */}
-              <div className="flex lg:hidden items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+            {/* Right: Clean Compact Controls */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Mobile Language Switcher Pill */}
+              <div className="flex lg:hidden items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200/80">
                 <button
                   onClick={() => setActiveLang('en')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
-                    activeLang === 'en' ? 'bg-blue-600 text-white' : 'text-slate-600'
+                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                    activeLang === 'en' ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   EN
                 </button>
                 <button
                   onClick={() => setActiveLang('zh')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
-                    activeLang === 'zh' ? 'bg-red-600 text-white' : 'text-slate-600'
+                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                    activeLang === 'zh' ? 'bg-red-600 text-white shadow-xs' : 'text-slate-600'
                   }`}
                 >
                   中文
                 </button>
               </div>
-              {/* Persistent Global Live Study Timer Pill (visible across ALL tabs!) */}
-              {(studySession.running || elapsedSec > 0) && (
-                <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-mono-num shadow-xs">
-                  <button
-                    onClick={() => setActiveTab('attendance')}
-                    className="flex items-center gap-1.5 pr-1 cursor-pointer"
-                    title="ម៉ោងរៀនកំពុងរត់ — ចុចដើម្បីមើលលម្អិត"
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        studySession.running ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                      }`}
-                    />
-                    <span className="font-bold">
-                      {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:
-                      {String(elapsedSec % 60).padStart(2, '0')}
-                    </span>
-                  </button>
-                  <button
-                    onClick={handleToggleTimer}
-                    className="p-1 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
-                    title={studySession.running ? 'ផ្អាកម៉ោង' : 'បន្តម៉ោង'}
-                  >
-                    {studySession.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  </button>
-                  {elapsedSec >= 5 && (
-                    <button
-                      onClick={handleSaveTimerSession}
-                      className="p-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer"
-                      title="រក្សាទុកម៉ោងរៀនឥឡូវ"
-                    >
-                      <Save className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Cross-Device Sync Button (Computer <-> Phone!) */}
-              <button
-                onClick={() => setSyncModalOpen(true)}
-                title="Sync ទិន្នន័យ កុំព្យូទ័រ ⇄ ទូរសព្ទ"
-                className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  cloudStatus.configured && syncCode
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <Cloud className="w-4 h-4" />
-                <span className="hidden sm:inline">Sync</span>
-              </button>
 
               {/* Quick Sound Test / Live Playing Indicator Button */}
               <button
@@ -1125,10 +1172,10 @@ export default function App() {
                   audioStatus.playing
                     ? 'កំពុងចាក់សំឡេង (ចុចដើម្បីឈប់)'
                     : activeLang === 'zh'
-                    ? 'សាកល្បងសំឡេងភាសាចិន (Test Chinese Audio)'
-                    : 'សាកល្បងសំឡេងអង់គ្លេស (Test Audio)'
+                    ? 'សាកល្បងសំឡេងភាសាចិន'
+                    : 'សាកល្បងសំឡេងអង់គ្លេស'
                 }
-                className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1 ${
+                className={`p-2 rounded-xl border transition cursor-pointer flex items-center justify-center ${
                   audioStatus.playing
                     ? 'bg-emerald-600 border-emerald-600 text-white animate-pulse'
                     : activeLang === 'zh'
@@ -1139,7 +1186,24 @@ export default function App() {
                 <Volume2 className="w-4 h-4" />
               </button>
 
-              {/* Alarm Quick Toggle Bell */}
+              {/* Cross-Device Sync Button */}
+              <button
+                onClick={() => setSyncModalOpen(true)}
+                title="Sync ទិន្នន័យ កុំព្យូទ័រ ⇄ ទូរសព្ទ"
+                className={`relative p-2 sm:px-2.5 sm:py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  cloudStatus.configured && syncCode
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Cloud className="w-4 h-4" />
+                <span className="hidden sm:inline">Sync</span>
+                {cloudStatus.configured && syncCode && (
+                  <span className="sm:hidden absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                )}
+              </button>
+
+              {/* Desktop-only Alarm Quick Toggle Bell */}
               <button
                 onClick={() =>
                   handleUpdateProfile({
@@ -1152,7 +1216,7 @@ export default function App() {
                     ? 'ដាស់តឿនម៉ោងរៀនកំពុងបិទ (ចុចដើម្បីបើក)'
                     : 'ដាស់តឿនម៉ោងរៀនកំពុងបើក (5 នាទីមុនម៉ោង)'
                 }
-                className={`p-2 rounded-xl border transition cursor-pointer ${
+                className={`hidden lg:flex p-2 rounded-xl border transition cursor-pointer ${
                   state.profile.alarmEnabled === false
                     ? 'bg-slate-100 border-slate-200 text-slate-400'
                     : 'bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100'
@@ -1165,25 +1229,25 @@ export default function App() {
                 )}
               </button>
 
-              {/* Live Clock Pill */}
-              <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-mono-num font-bold">
+              {/* Desktop-only Live Clock Pill */}
+              <div className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-mono-num font-bold">
                 <Clock className="w-3.5 h-3.5 text-slate-500" />
                 {timeStr}
               </div>
 
-              {/* Today Check-in Status / Quick Jump */}
+              {/* Desktop-only Today Check-in Status / Quick Jump */}
               {todayRec && (todayRec.status === 'present' || todayRec.status === 'late') ? (
                 <button
                   onClick={() => setActiveTab('attendance')}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="hidden lg:flex px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">បានចូលរៀន</span> ({todayRec.minutesStudied}m)
+                  បានចូលរៀន ({todayRec.minutesStudied}m)
                 </button>
               ) : (
                 <button
                   onClick={() => setActiveTab('attendance')}
-                  className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
+                  className="hidden lg:flex px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold items-center gap-1.5 shadow-xs transition cursor-pointer"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   ស្គេនចូលរៀន
@@ -1193,8 +1257,53 @@ export default function App() {
           </div>
         </header>
 
-        {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6">
+        {/* Sleek Dedicated Live Study Timer Strip (Never crowds mobile header!) */}
+        {(studySession.running || elapsedSec > 0) && (
+          <div className="no-print sticky top-[53px] lg:top-[65px] z-20 bg-slate-900 text-white px-4 sm:px-6 py-2 shadow-sm">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+              <button
+                onClick={() => setActiveTab('attendance')}
+                className="flex items-center gap-2 text-xs cursor-pointer"
+                title="ចុចដើម្បីមើលកម្មវិធីកំណត់ម៉ោង"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    studySession.running ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-slate-300 font-semibold">
+                  {studySession.running ? 'កំពុងរាប់ម៉ោងរៀន' : 'ផ្អាកម៉ោងបណ្ដោះអាសន្ន'}
+                </span>
+                <span className="font-mono-num font-extrabold text-sm text-white">
+                  {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:
+                  {String(elapsedSec % 60).padStart(2, '0')}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={handleToggleTimer}
+                  className="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                >
+                  {studySession.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  {studySession.running ? 'ផ្អាក' : 'បន្ត'}
+                </button>
+                {elapsedSec >= 5 && (
+                  <button
+                    onClick={handleSaveTimerSession}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Save className="w-3 h-3" />
+                    រក្សាទុក
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Page Body (extra bottom padding on mobile for native Bottom Tab Bar) */}
+        <main className="flex-1 px-3.5 pt-4 pb-24 sm:px-6 sm:pt-5 lg:pb-8">
           <div className="max-w-7xl mx-auto space-y-4">
             {/* Global Toast Notice */}
             {toastMsg && (
@@ -1275,10 +1384,14 @@ export default function App() {
               <DashboardView
                 state={state}
                 stats={stats}
+                activeLang={activeLang}
                 onNavigate={setActiveTab}
                 onResumeLastStudy={handleResumeLastStudy}
                 onOpenSync={() => setSyncModalOpen(true)}
               />
+            )}
+            {activeTab === 'analytics' && (
+              <AnalyticsView state={state} stats={stats} onNavigate={setActiveTab} />
             )}
             {activeTab === 'learn' && activeLang === 'en' && (
               <LearnView
@@ -1377,6 +1490,82 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      {/* Native-Style Mobile Bottom Navigation Bar (hidden on desktop & print) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-lg border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] safe-bottom"
+      >
+        <div className="grid grid-cols-5 items-center max-w-lg mx-auto px-1 pt-1.5 pb-1">
+          {[
+            { id: 'dashboard', label: 'ទំព័រដើម', icon: Home },
+            { id: 'learn', label: 'រៀន', icon: BookOpen },
+            { id: 'attendance', label: 'ស្គេន QR', icon: QrCode, isQr: true },
+            { id: 'exams', label: 'ប្រឡង', icon: GraduationCap }
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id && !moreSheetOpen;
+            const checkedInToday =
+              tab.isQr && todayRec && (todayRec.status === 'present' || todayRec.status === 'late');
+            const activeColor = activeLang === 'zh' ? 'text-red-600' : 'text-blue-600';
+            const activePill = activeLang === 'zh' ? 'bg-red-50' : 'bg-blue-50';
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setMoreSheetOpen(false);
+                  setActiveTab(tab.id);
+                }}
+                className={`relative flex flex-col items-center justify-center py-1 rounded-2xl transition active:scale-95 cursor-pointer ${
+                  active ? activeColor : 'text-slate-500'
+                }`}
+              >
+                <div
+                  className={`relative w-10 h-7 rounded-full flex items-center justify-center transition ${
+                    active ? activePill : ''
+                  }`}
+                >
+                  <Icon className={`w-[19px] h-[19px] ${active ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                  {checkedInToday && (
+                    <span className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+                  )}
+                </div>
+                <span className={`text-[10px] mt-0.5 leading-tight ${active ? 'font-extrabold' : 'font-semibold'}`}>
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* 5th Tab: More Sheet (Analytics, Ranking, Print A4, Settings, Alarm) */}
+          {(() => {
+            const moreActive = moreSheetOpen || MORE_TAB_IDS.includes(activeTab);
+            const activeColor = activeLang === 'zh' ? 'text-red-600' : 'text-blue-600';
+            const activePill = activeLang === 'zh' ? 'bg-red-50' : 'bg-blue-50';
+            return (
+              <button
+                onClick={() => setMoreSheetOpen((v) => !v)}
+                className={`relative flex flex-col items-center justify-center py-1 rounded-2xl transition active:scale-95 cursor-pointer ${
+                  moreActive ? activeColor : 'text-slate-500'
+                }`}
+              >
+                <div
+                  className={`w-10 h-7 rounded-full flex items-center justify-center transition ${
+                    moreActive ? activePill : ''
+                  }`}
+                >
+                  <LayoutGrid className={`w-[19px] h-[19px] ${moreActive ? 'stroke-[2.4]' : 'stroke-[1.9]'}`} />
+                </div>
+                <span
+                  className={`text-[10px] mt-0.5 leading-tight ${moreActive ? 'font-extrabold' : 'font-semibold'}`}
+                >
+                  ផ្សេងៗ
+                </span>
+              </button>
+            );
+          })()}
+        </div>
+      </nav>
 
       {/* Cross-Device Sync Modal (QR / Link + Auto Cloud Sync) */}
       <SyncModal
