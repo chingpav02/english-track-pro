@@ -72,7 +72,7 @@ export default function ChineseLearnView({
   onNavigate
 }) {
   // Clean 4-group architecture matching English studio
-  const [subTab, setSubTab] = useState('tones'); // 'tones' | 'initials' | 'finals' | 'strokes' | 'lessons' | 'phrases' | 'srs' | 'builder'
+  const [subTab, setSubTab] = useState('lessons'); // 'lessons' | 'tones' | 'initials' | 'finals' | 'strokes' | 'phrases' | 'srs' | 'builder'
   const [showPinyin, setShowPinyin] = useState(true);
 
   // Lessons state
@@ -222,6 +222,24 @@ export default function ChineseLearnView({
       );
     });
   }, [phraseCat, phraseSearch]);
+
+  const initialsByGroup = useMemo(() => {
+    const map = {};
+    PINYIN_INITIALS.forEach((item) => {
+      if (!map[item.group]) map[item.group] = [];
+      map[item.group].push(item);
+    });
+    return Object.entries(map);
+  }, []);
+
+  const finalsByGroup = useMemo(() => {
+    const map = {};
+    PINYIN_FINALS.forEach((item) => {
+      if (!map[item.group]) map[item.group] = [];
+      map[item.group].push(item);
+    });
+    return Object.entries(map);
+  }, []);
 
   const handleMicZh = (phrase) => {
     setSpeechErr('');
@@ -591,6 +609,13 @@ export default function ChineseLearnView({
   // ==================== CLEAN 4-GROUP CHINESE STUDIO ====================
   const CHINESE_GROUPS = [
     {
+      id: 'lessons',
+      label: `មេរៀន HSK (${completedZhLessonsCount}/${CHINESE_LESSONS.length})`,
+      icon: BookOpen,
+      defaultTab: 'lessons',
+      tabs: []
+    },
+    {
       id: 'pinyin',
       label: 'ភីនអ៊ីន & សំឡេង',
       icon: Languages,
@@ -601,13 +626,6 @@ export default function ChineseLearnView({
         { id: 'finals', label: '២៤ ស្រៈ (韵母)' },
         { id: 'strokes', label: 'ក្បួនគូស & Radicals' }
       ]
-    },
-    {
-      id: 'lessons',
-      label: `មេរៀន HSK (${completedZhLessonsCount}/${CHINESE_LESSONS.length})`,
-      icon: BookOpen,
-      defaultTab: 'lessons',
-      tabs: []
     },
     {
       id: 'phrases',
@@ -631,24 +649,6 @@ export default function ChineseLearnView({
   const activeGroup =
     CHINESE_GROUPS.find((g) => g.defaultTab === subTab || g.tabs.some((t) => t.id === subTab)) ||
     CHINESE_GROUPS[0];
-
-  const initialsByGroup = useMemo(() => {
-    const map = {};
-    PINYIN_INITIALS.forEach((item) => {
-      if (!map[item.group]) map[item.group] = [];
-      map[item.group].push(item);
-    });
-    return Object.entries(map);
-  }, []);
-
-  const finalsByGroup = useMemo(() => {
-    const map = {};
-    PINYIN_FINALS.forEach((item) => {
-      if (!map[item.group]) map[item.group] = [];
-      map[item.group].push(item);
-    });
-    return Object.entries(map);
-  }, []);
 
   const visibleLessons =
     levelFilter === 'ALL'
