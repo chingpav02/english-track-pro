@@ -282,11 +282,174 @@ export function getGradeBadge(score) {
   return { grade: 'D', label: 'ត្រូវពង្រឹងបន្ថែម', color: 'text-rose-700 bg-rose-50 border-rose-200' };
 }
 
+let sharedAudioCtx = null;
+let sharedAudioEl = null;
+let currentSpeakRunId = 0;
+let cachedVoices = [];
+let activeUtteranceRef = null;
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  const loadVoices = () => {
+    try {
+      cachedVoices = window.speechSynthesis.getVoices() || [];
+    } catch {
+      cachedVoices = [];
+    }
+  };
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+
+function getSharedAudio() {
+  if (!sharedAudioEl && typeof window !== 'undefined') {
+    sharedAudioEl = new Audio();
+    sharedAudioEl.preload = 'auto';
+    sharedAudioEl.setAttribute('playsinline', 'true');
+  }
+  return sharedAudioEl;
+}
+
+function splitTextIntoChunks(text, maxLen = 175) {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+  if (cleaned.length <= maxLen) return [cleaned];
+
+  const chunks = [];
+  const sentences = cleaned.match(/[^.!?;]+[.!?;]*\s*/g) || [cleaned];
+  let current = '';
+
+  for (const part of sentences) {
+    const piece = part.trim();
+    if (!piece) continue;
+    if ((current + ' ' + piece).trim().length <= maxLen) {
+      current = (current + ' ' + piece).trim();
+    } else {
+      if (current) chunks.push(current);
+      if (piece.length <= maxLen) {
+        current = piece;
+      } else {
+        // Hard split very long clause by words
+        const words = piece.split(' ');
+        let sub = '';
+        for (const w of words) {
+          if ((sub + ' ' + w).trim().length <= maxLen) {
+            sub = (sub + ' ' + w).trim();
+          } else {
+            if (sub) chunks.push(sub);
+            sub = w;
+          }
+        }
+        current = sub;
+      }
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+function pickBestEnglishVoice() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices() || [];
+  if (!voices.length) return null;
+  return (
+    voices.find((v) => /en-US/i.test(v.lang) && /google|samantha|natural|aria|jenny/i.test(v.name)) ||
+    voices.find((v) => /^en-US$/i.test(v.lang)) ||
+    voices.find((v) => /^en[-_]/i.test(v.lang)) ||
+    voices.find((v) => /english/i.test(v.name)) ||
+    null
+  );
+}
+
+function speakWithWebSpeech(text, rate = 0.95) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  try {
+    const synth = window.speechSynthesis;
+    if (synth.paused) synth.resume();
+    if (synth.speaking || synth.pending) synth.cancel();
+
+    const utter = new SpeechSynthesisUtterance(text);
+    const voice = pickBestEnglishVoice();
+    if (voice) utter.voice = voice;
+    utter.lang = voice?.lang || 'en-US';
+    utter.rate = Math.max(0.6, Math.min(1.2, rate));
+    utter.volume = 1;
+    // Keep reference so Android/Chrome doesn't garbage-collect mid-sentence
+    activeUtteranceRef = utter;
+    utter.onend = () => {
+      if (activeUtteranceRef === utter) activeUtteranceRef = null;
+    };
+    utter.onerror = () => {
+      if (activeUtteranceRef === utter) activeUtteranceRef = null;
+    };
+    synth.speak(utter);
+  } catch {
+    // Ignore unsupported browser TTS
+  }
+}
+
+export function stopSpeaking() {
+  currentSpeakRunId++;
+  try {
+    if (sharedAudioEl) {
+      sharedAudioEl.onended = null;
+      sharedAudioEl.onerror = null;
+      sharedAudioEl.pause();
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      const synth = window.speechSynthesis;
+      if (synth.speaking || synth.pending) synth.cancel();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function playChunksQueue(chunks, rate = 0.95) {
+  if (!chunks.length || typeof window === 'undefined') return;
+  stopSpeaking();
+  const runId = ++currentSpeakRunId;
+  const slowParam = rate < 0.85 ? '1' : '0';
+  const audio = getSharedAudio();
+
+  const playNext = (idx) => {
+    if (runId !== currentSpeakRunId || idx >= chunks.length) return;
+    const url = `/api/tts?text=${encodeURIComponent(chunks[idx])}&slow=${slowParam}`;
+
+    audio.onended = () => {
+      if (runId === currentSpeakRunId) playNext(idx + 1);
+    };
+    audio.onerror = () => {
+      if (runId === currentSpeakRunId) {
+        speakWithWebSpeech(chunks.slice(idx).join('. '), rate);
+      }
+    };
+    audio.src = url;
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (runId === currentSpeakRunId) {
+          speakWithWebSpeech(chunks.slice(idx).join('. '), rate);
+        }
+      });
+    }
+  };
+
+  playNext(0);
+}
+
 export function playChime(type = 'success') {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    const ctx = sharedAudioCtx;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);
@@ -314,10 +477,14 @@ export function playChime(type = 'success') {
 }
 
 export function speakEnglish(text, rate = 0.95) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'en-US';
-  utter.rate = rate;
-  window.speechSynthesis.speak(utter);
+  const chunks = splitTextIntoChunks(text, 175);
+  playChunksQueue(chunks, rate);
+}
+
+export function speakDialogue(line1, line2, rate = 0.94) {
+  const chunks = [
+    ...splitTextIntoChunks(line1, 175),
+    ...splitTextIntoChunks(line2, 175)
+  ];
+  playChunksQueue(chunks, rate);
 }

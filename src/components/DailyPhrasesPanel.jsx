@@ -16,7 +16,7 @@ import {
   MessagesSquare
 } from 'lucide-react';
 import { PHRASE_CATEGORIES, DAILY_SPOKEN_PHRASES } from '../data/dailyPhrasesData';
-import { speakEnglish, playChime } from '../utils/analytics';
+import { speakEnglish, speakDialogue as playDialogueAudio, playChime } from '../utils/analytics';
 
 export default function DailyPhrasesPanel({
   masteredCards,
@@ -73,17 +73,7 @@ export default function DailyPhrasesPanel({
   }, [activeCat, search, statusFilter, masteredCards]);
 
   const speakDialogue = (phrase) => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const u1 = new SpeechSynthesisUtterance(phrase.en);
-    u1.lang = 'en-US';
-    u1.rate = 0.92;
-    const u2 = new SpeechSynthesisUtterance(phrase.reply);
-    u2.lang = 'en-US';
-    u2.rate = 0.92;
-    u2.pitch = 1.1;
-    window.speechSynthesis.speak(u1);
-    window.speechSynthesis.speak(u2);
+    playDialogueAudio(phrase.en, phrase.reply, 0.92);
   };
 
   const handleMicPractice = (phrase) => {

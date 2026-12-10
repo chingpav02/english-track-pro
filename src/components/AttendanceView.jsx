@@ -19,7 +19,8 @@ import {
   Edit3,
   XCircle,
   FileCheck2,
-  Timer
+  Timer,
+  BookOpen
 } from 'lucide-react';
 import { DAY_LABELS_KM, formatDateISO } from '../data/defaultData';
 import { getScheduleForDate, parseTimeToMinutes, playChime } from '../utils/analytics';
@@ -27,6 +28,14 @@ import { getScheduleForDate, parseTimeToMinutes, playChime } from '../utils/anal
 export default function AttendanceView({
   state,
   stats,
+  studySession,
+  elapsedSec,
+  onStartTimer,
+  onToggleTimer,
+  onResetTimer,
+  onSetTimerMode,
+  onSetSessionNote,
+  onSaveTimerSession,
   onUpdateAttendance,
   onUpdateSchedule,
   onUpdateProfile,
@@ -36,6 +45,11 @@ export default function AttendanceView({
   const todayDate = new Date();
   const todaySlot = getScheduleForDate(state.schedule, todayDate);
   const todayRec = state.attendance[todayIso];
+
+  // Global timer aliases
+  const timerMode = studySession?.mode || 'target';
+  const timerRunning = Boolean(studySession?.running);
+  const sessionNote = studySession?.note || '';
 
   // QR generation
   const [qrDataUrl, setQrDataUrl] = useState('');
@@ -60,12 +74,6 @@ export default function AttendanceView({
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
-
-  // Study Focus Timer state
-  const [timerMode, setTimerMode] = useState('target'); // 'target' | 'pomodoro' | 'stopwatch'
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const [sessionNote, setSessionNote] = useState(todayRec?.note || '');
 
   // Schedule editing state
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -95,22 +103,32 @@ export default function AttendanceView({
     }
   }, [selectedDayIso, state.attendance, todaySlot.targetMinutes]);
 
-  // Study Timer tick
+  // Attach video stream reliably on mobile (iOS Safari / Android Chrome) once <video> mounts
   useEffect(() => {
-    if (!timerRunning) return;
-    const id = setInterval(() => {
-      setElapsedSec((prev) => {
-        const next = prev + 1;
-        const targetTotal =
-          timerMode === 'pomodoro' ? 25 * 60 : (todaySlot.targetMinutes || 60) * 60;
-        if (timerMode !== 'stopwatch' && next === targetTotal) {
-          playChime('success');
-        }
-        return next;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [timerRunning, timerMode, todaySlot.targetMinutes]);
+    if (!cameraActive || !streamRef.current) return;
+    let cancelled = false;
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = streamRef.current;
+      video.setAttribute('playsinline', 'true');
+      video.muted = true;
+      video
+        .play()
+        .then(() => {
+          if (!cancelled) scanVideoFrame();
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setCameraError('មិនអាចចាក់រូបភាពកាមេរ៉ាបាន — សូមប្រើប៊ូតុង "ស្គេន QR ចូលរៀនឥឡូវនេះ" ឬ Upload រូប QR។');
+            stopCamera();
+          }
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraActive]);
 
   // Cleanup camera on unmount
   useEffect(() => {
@@ -165,10 +183,10 @@ export default function AttendanceView({
           : `ស្គេនចូលរៀនជោគជ័យ — ចូលយឺត ${lateMinutes} នាទី (${nowTimeStr})`,
       subtitle:
         status === 'present'
-          ? 'ទទួលបាន +50 XP វិន័យទាន់ម៉ោង! ចាប់ផ្ដើមម៉ោងរៀនខាងក្រោមបានភ្លាម។'
-          : 'ទទួលបាន +25 XP — លើកក្រោយព្យាយាមស្គេនមុនម៉ោងកំណត់ឱ្យទាន់!'
+          ? 'ទទួលបាន +50 XP! ម៉ោងរៀនបានចាប់ផ្ដើមរត់ជាប់ជានិច្ច — អ្នកអាចចុចទៅ «បន្ទប់រៀន» ឬ «ប្រឡង» ម៉ោងនឹងបន្តរាប់ជារៀងរហូត!'
+          : 'ទទួលបាន +25 XP — ម៉ោងរៀនកំពុងរត់ជាប់លើរបារខាងលើ អ្នកអាចចូលរៀនមេរៀនភ្លាមៗបាន!'
     });
-    if (!timerRunning) setTimerRunning(true);
+    onStartTimer();
   };
 
   const startCameraScanner = async () => {
@@ -180,19 +198,17 @@ export default function AttendanceView({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
+        video: {
+          facingMode: { ideal: 'environment' },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
       });
       streamRef.current = stream;
       setCameraActive(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play();
-          scanVideoFrame();
-        }
-      }, 100);
     } catch {
-      setCameraError('មិនអាចបើកកាមេរ៉ាបាន (មិនមាន Webcam ឬមិនទាន់អនុញ្ញាត) — ប្រើប៊ូតុង "ស្គេន QR រហ័ស" ជំនួសបាន!');
+      setCameraError('មិនអាចបើកកាមេរ៉ាបាន (មិនមានកាមេរ៉ា ឬមិនទាន់អនុញ្ញាត Camera) — ប្រើប៊ូតុង "ស្គេន QR ចូលរៀនឥឡូវនេះ" ជំនួសបាន!');
     }
   };
 
@@ -200,19 +216,25 @@ export default function AttendanceView({
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || !streamRef.current) return;
-    if (video.readyState === video.HAVE_ENOUGH_DATA) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
+    if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+      // Downscale to max 540px wide for fast, smooth mobile QR decoding
+      const scale = Math.min(1, 540 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: 'dontInvert'
+        inversionAttempts: 'attemptBoth'
       });
-      if (code && code.data && code.data.startsWith('ENGT-CHECKIN')) {
-        stopCamera();
-        performCheckIn('qr-camera', 'ស្គេន QR តាមកាមេរ៉ាផ្ទាល់');
-        return;
+      if (code && code.data) {
+        if (code.data.startsWith('ENGT-CHECKIN')) {
+          stopCamera();
+          performCheckIn('qr-camera', 'ស្គេន QR តាមកាមេរ៉ាផ្ទាល់');
+          return;
+        } else {
+          setCameraError('រកឃើញ QR ផ្សេង (មិនមែន QR របស់ EnglishTrack Pro) — សូមដាក់ QR របស់កម្មវិធីនេះ!');
+        }
       }
     }
     rafRef.current = requestAnimationFrame(scanVideoFrame);
@@ -225,13 +247,16 @@ export default function AttendanceView({
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
+        const scale = Math.min(1, 900 / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+        const decoded = jsQR(imgData.data, imgData.width, imgData.height, {
+          inversionAttempts: 'attemptBoth'
+        });
         if (decoded && decoded.data.startsWith('ENGT-CHECKIN')) {
           performCheckIn('qr-upload', 'ស្គេនចូលពីរូបភាព QR');
         } else {
@@ -254,33 +279,18 @@ export default function AttendanceView({
     setTimeout(() => {
       setScanningAnim(false);
       performCheckIn('qr', 'ស្គេន QR ចូលរៀនប្រចាំថ្ងៃ');
-    }, 900);
+    }, 700);
   };
 
   const handleLogStudyTimer = () => {
-    const minsToAdd = Math.max(1, Math.round(elapsedSec / 60));
-    const existing = state.attendance[todayIso];
-    const now = new Date();
-    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-
-    onUpdateAttendance(todayIso, {
-      date: todayIso,
-      status: existing?.status && existing.status !== 'absent' ? existing.status : 'present',
-      checkInTime: existing?.checkInTime || timeStr,
-      checkOutTime: timeStr,
-      minutesStudied: (existing?.minutesStudied || 0) + minsToAdd,
-      lateMinutes: existing?.lateMinutes || 0,
-      method: existing?.method || 'timer',
-      note: sessionNote || existing?.note || `រៀនបន្ថែម ${minsToAdd} នាទីតាមកម្មវិធីកំណត់ម៉ោង`
-    });
-    setTimerRunning(false);
-    setElapsedSec(0);
-    playChime('success');
-    setScanFeedback({
-      type: 'success',
-      title: `បានរក្សាទុកម៉ោងរៀន +${minsToAdd} នាទី!`,
-      subtitle: `សរុបថ្ងៃនេះ៖ ${(existing?.minutesStudied || 0) + minsToAdd} នាទី (+${Math.round(minsToAdd * 0.8)} XP)`
-    });
+    const minsAdded = onSaveTimerSession();
+    if (minsAdded > 0) {
+      setScanFeedback({
+        type: 'success',
+        title: `បានរក្សាទុកម៉ោងរៀន +${minsAdded} នាទី!`,
+        subtitle: `សរុបថ្ងៃនេះ៖ ${(todayRec?.minutesStudied || 0) + minsAdded} នាទី (+${Math.round(minsAdded * 0.8)} XP)`
+      });
+    }
   };
 
   const handleQuickAddMinutes = (mins) => {
@@ -367,12 +377,22 @@ export default function AttendanceView({
               <p className="text-xs opacity-90 mt-0.5">{scanFeedback.subtitle}</p>
             </div>
           </div>
-          <button
-            onClick={() => setScanFeedback(null)}
-            className="text-xs font-semibold opacity-70 hover:opacity-100 cursor-pointer"
-          >
-            បិទ
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {scanFeedback.type !== 'error' && (
+              <button
+                onClick={() => onNavigate('learn')}
+                className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 flex items-center gap-1 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> ចូលបន្ទប់រៀន →
+              </button>
+            )}
+            <button
+              onClick={() => setScanFeedback(null)}
+              className="text-xs font-semibold opacity-70 hover:opacity-100 cursor-pointer"
+            >
+              បិទ
+            </button>
+          </div>
         </div>
       )}
 
@@ -428,7 +448,7 @@ export default function AttendanceView({
               <div className="relative w-52 h-52 rounded-2xl border-2 border-slate-200 bg-slate-50 overflow-hidden flex items-center justify-center shadow-inner">
                 {cameraActive ? (
                   <>
-                    <video ref={videoRef} className="w-full h-full object-cover" playsInline muted />
+                    <video ref={videoRef} className="w-full h-full object-cover" autoPlay playsInline muted />
                     <canvas ref={canvasRef} className="hidden" />
                     <div className="absolute inset-4 border-2 border-blue-400 rounded-xl pointer-events-none">
                       <div className="absolute left-0 right-0 h-0.5 bg-blue-500 shadow-[0_0_8px_#3B82F6] animate-scan-line" />
@@ -499,7 +519,7 @@ export default function AttendanceView({
                   }`}
                 >
                   {cameraActive ? <CameraOff className="w-4 h-4" /> : <Camera className="w-4 h-4" />}
-                  {cameraActive ? 'បិទកាមេរ៉ា' : 'ស្គេនតាម Webcam'}
+                  {cameraActive ? 'បិទកាមេរ៉ា' : 'ស្គេនតាមកាមេរ៉ា'}
                 </button>
 
                 <label className="py-2.5 px-3 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition flex items-center justify-center gap-1.5 cursor-pointer">
@@ -579,11 +599,7 @@ export default function AttendanceView({
               ].map((m) => (
                 <button
                   key={m.id}
-                  onClick={() => {
-                    setTimerMode(m.id);
-                    setTimerRunning(false);
-                    setElapsedSec(0);
-                  }}
+                  onClick={() => onSetTimerMode(m.id)}
                   className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
                     timerMode === m.id
                       ? 'bg-white text-blue-700 shadow-xs'
@@ -609,7 +625,7 @@ export default function AttendanceView({
             {/* Timer Controls */}
             <div className="grid grid-cols-3 gap-2 mt-3">
               <button
-                onClick={() => setTimerRunning((r) => !r)}
+                onClick={onToggleTimer}
                 className={`py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                   timerRunning
                     ? 'bg-amber-500 hover:bg-amber-600 text-white'
@@ -620,10 +636,7 @@ export default function AttendanceView({
                 {timerRunning ? 'ផ្អាក' : 'ចាប់ផ្ដើម'}
               </button>
               <button
-                onClick={() => {
-                  setTimerRunning(false);
-                  setElapsedSec(0);
-                }}
+                onClick={onResetTimer}
                 className="py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center gap-1.5 transition cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" /> កំណត់ឡើងវិញ
@@ -657,7 +670,7 @@ export default function AttendanceView({
             <input
               type="text"
               value={sessionNote}
-              onChange={(e) => setSessionNote(e.target.value)}
+              onChange={(e) => onSetSessionNote(e.target.value)}
               placeholder="កំណត់ត្រាខ្លីៗ៖ ថ្ងៃនេះរៀនអ្វីខ្លះ?..."
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-blue-500"
             />

@@ -15,10 +15,14 @@ import {
   BookOpenCheck,
   BellRing,
   BellOff,
-  AlertTriangle
+  AlertTriangle,
+  Play,
+  Pause,
+  Save,
+  Volume2
 } from 'lucide-react';
 import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
-import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime } from './utils/analytics';
+import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime, speakEnglish } from './utils/analytics';
 import DashboardView from './components/DashboardView';
 import LearnView from './components/LearnView';
 import AttendanceView from './components/AttendanceView';
@@ -28,6 +32,7 @@ import PrintDocsView from './components/PrintDocsView';
 import SettingsView from './components/SettingsView';
 
 const STORAGE_KEY = 'englishtrack_pro_v1';
+const SESSION_STORAGE_KEY = 'englishtrack_session_v1';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ផ្ទាំងវិភាគ', sub: 'Analytics', icon: LayoutDashboard },
@@ -59,6 +64,28 @@ export default function App() {
   const [alarmBanner, setAlarmBanner] = useState(null);
   const [autoAbsentNotice, setAutoAbsentNotice] = useState([]);
   const [firedAlarmKeys, setFiredAlarmKeys] = useState({});
+  const [toastMsg, setToastMsg] = useState(null);
+
+  // Persistent Global Study Timer (survives tab switching, phone lock, & page refresh!)
+  const [studySession, setStudySession] = useState(() => {
+    try {
+      const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed.accumulatedSec === 'number') return parsed;
+      }
+    } catch {
+      // fallback
+    }
+    return {
+      running: false,
+      startedAtMs: null,
+      accumulatedSec: 0,
+      mode: 'target',
+      note: ''
+    };
+  });
+  const [timerTickMs, setTimerTickMs] = useState(() => Date.now());
 
   const handleOpenPrintTemplate = (templateId) => {
     setPrintTemplateId(templateId);
@@ -74,6 +101,120 @@ export default function App() {
       // ignore quota error
     }
   }, [state]);
+
+  // Persist studySession to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(studySession));
+    } catch {
+      // ignore
+    }
+  }, [studySession]);
+
+  // Global 1-second timer tick using wall-clock timestamp (accurate even when phone sleeps!)
+  useEffect(() => {
+    if (!studySession.running) return;
+    setTimerTickMs(Date.now());
+    const id = setInterval(() => setTimerTickMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [studySession.running]);
+
+  const elapsedSec =
+    studySession.accumulatedSec +
+    (studySession.running && studySession.startedAtMs
+      ? Math.max(0, Math.floor((timerTickMs - studySession.startedAtMs) / 1000))
+      : 0);
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 3500);
+  };
+
+  const handleStartTimer = () => {
+    setStudySession((prev) => {
+      if (prev.running) return prev;
+      return { ...prev, running: true, startedAtMs: Date.now() };
+    });
+  };
+
+  const handlePauseTimer = () => {
+    setStudySession((prev) => {
+      if (!prev.running) return prev;
+      const add = prev.startedAtMs ? Math.max(0, Math.floor((Date.now() - prev.startedAtMs) / 1000)) : 0;
+      return {
+        ...prev,
+        running: false,
+        startedAtMs: null,
+        accumulatedSec: prev.accumulatedSec + add
+      };
+    });
+  };
+
+  const handleToggleTimer = () => {
+    if (studySession.running) handlePauseTimer();
+    else handleStartTimer();
+  };
+
+  const handleResetTimer = () => {
+    setStudySession((prev) => ({
+      ...prev,
+      running: false,
+      startedAtMs: null,
+      accumulatedSec: 0
+    }));
+  };
+
+  const handleSetTimerMode = (mode) => {
+    setStudySession((prev) => ({
+      ...prev,
+      mode,
+      running: false,
+      startedAtMs: null,
+      accumulatedSec: 0
+    }));
+  };
+
+  const handleSetSessionNote = (note) => {
+    setStudySession((prev) => ({ ...prev, note }));
+  };
+
+  const handleSaveTimerSession = () => {
+    const totalSec =
+      studySession.accumulatedSec +
+      (studySession.running && studySession.startedAtMs
+        ? Math.max(0, Math.floor((Date.now() - studySession.startedAtMs) / 1000))
+        : 0);
+    if (totalSec < 5) return 0;
+    const minsToAdd = Math.max(1, Math.round(totalSec / 60));
+    const now = new Date();
+    const iso = formatDateISO(now);
+    const timeStrNow = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    setState((prev) => {
+      const existing = prev.attendance[iso];
+      return {
+        ...prev,
+        attendance: {
+          ...prev.attendance,
+          [iso]: {
+            date: iso,
+            status: existing?.status && existing.status !== 'absent' ? existing.status : 'present',
+            checkInTime: existing?.checkInTime || timeStrNow,
+            checkOutTime: timeStrNow,
+            minutesStudied: (existing?.minutesStudied || 0) + minsToAdd,
+            lateMinutes: existing?.lateMinutes || 0,
+            method: existing?.method || 'timer',
+            note: studySession.note || existing?.note || `រៀនបន្ថែម ${minsToAdd} នាទីតាមកម្មវិធីកំណត់ម៉ោង`
+          }
+        }
+      };
+    });
+
+    handleResetTimer();
+    playChime('success');
+    showToast(`✓ បានរក្សាទុកម៉ោងរៀន +${minsToAdd} នាទី (+${Math.round(minsToAdd * 0.8)} XP)!`);
+    return minsToAdd;
+  };
 
   // Live clock every 15 seconds
   useEffect(() => {
@@ -592,7 +733,53 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              {/* Persistent Global Live Study Timer Pill (visible across ALL tabs!) */}
+              {(studySession.running || elapsedSec > 0) && (
+                <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-mono-num shadow-xs">
+                  <button
+                    onClick={() => setActiveTab('attendance')}
+                    className="flex items-center gap-1.5 pr-1 cursor-pointer"
+                    title="ម៉ោងរៀនកំពុងរត់ — ចុចដើម្បីមើលលម្អិត"
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        studySession.running ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                      }`}
+                    />
+                    <span className="font-bold">
+                      {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:
+                      {String(elapsedSec % 60).padStart(2, '0')}
+                    </span>
+                  </button>
+                  <button
+                    onClick={handleToggleTimer}
+                    className="p-1 rounded-lg bg-white/15 hover:bg-white/25 cursor-pointer"
+                    title={studySession.running ? 'ផ្អាកម៉ោង' : 'បន្តម៉ោង'}
+                  >
+                    {studySession.running ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  </button>
+                  {elapsedSec >= 5 && (
+                    <button
+                      onClick={handleSaveTimerSession}
+                      className="p-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white cursor-pointer"
+                      title="រក្សាទុកម៉ោងរៀនឥឡូវ"
+                    >
+                      <Save className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Quick Sound Test Button (especially helpful on Mobile!) */}
+              <button
+                onClick={() => speakEnglish('Hello! Your English audio is working clearly.', 0.95)}
+                title="សាកល្បងសំឡេងអង់គ្លេស (Test Audio)"
+                className="p-2 rounded-xl border bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+              </button>
+
               {/* Alarm Quick Toggle Bell */}
               <button
                 onClick={() =>
@@ -650,6 +837,16 @@ export default function App() {
         {/* Page Body */}
         <main className="flex-1 p-4 sm:p-6">
           <div className="max-w-7xl mx-auto space-y-4">
+            {/* Global Toast Notice */}
+            {toastMsg && (
+              <div className="no-print rounded-2xl bg-emerald-600 text-white px-4 py-3 text-xs font-bold shadow-md flex items-center justify-between">
+                <span>{toastMsg}</span>
+                <button onClick={() => setToastMsg(null)} className="opacity-80 hover:opacity-100 cursor-pointer">
+                  បិទ
+                </button>
+              </div>
+            )}
+
             {/* Study Alarm Banner */}
             {alarmBanner && (
               <div className="no-print rounded-2xl bg-amber-500 text-white p-4 shadow-lg flex flex-wrap items-center justify-between gap-3">
@@ -738,6 +935,14 @@ export default function App() {
               <AttendanceView
                 state={state}
                 stats={stats}
+                studySession={studySession}
+                elapsedSec={elapsedSec}
+                onStartTimer={handleStartTimer}
+                onToggleTimer={handleToggleTimer}
+                onResetTimer={handleResetTimer}
+                onSetTimerMode={handleSetTimerMode}
+                onSetSessionNote={handleSetSessionNote}
+                onSaveTimerSession={handleSaveTimerSession}
                 onUpdateAttendance={handleUpdateAttendance}
                 onUpdateSchedule={handleUpdateSchedule}
                 onUpdateProfile={handleUpdateProfile}
