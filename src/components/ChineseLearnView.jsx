@@ -1064,7 +1064,7 @@ export default function ChineseLearnView({
                         done ? 'bg-emerald-300 text-emerald-950' : 'bg-white text-red-700 hover:bg-rose-50'
                       }`}
                     >
-                      {done ? '✓ ចាំមាត់ហើយ' : 'ធីកថា ចាំហើយ'}
+                      {done ? '✓ ចាំមាត់ហើយ' : 'ចាំហើយ'}
                     </button>
                   </div>
                 );
@@ -1170,7 +1170,7 @@ export default function ChineseLearnView({
                         }`}
                       >
                         {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
-                        {done ? 'ចាំហើយ' : 'ធីក (+5 XP)'}
+                        {done ? '✓ ចាំហើយ' : 'ចាំហើយ (+5 XP)'}
                       </button>
                     </div>
 

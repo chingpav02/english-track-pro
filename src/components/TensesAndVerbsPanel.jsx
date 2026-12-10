@@ -405,7 +405,7 @@ export function VerbsTrainer({ masteredCards, onToggleMastered, onOpenPrintTempl
                               if (!isMastered) playChime('success');
                             }}
                             className="cursor-pointer"
-                            title={isMastered ? 'ចាំហើយ (+5 XP)' : 'ធីកថា ចាំពាក្យនេះហើយ'}
+                            title={isMastered ? 'ចាំហើយ (+5 XP)' : 'ចាំហើយ'}
                           >
                             {isMastered ? (
                               <CheckCircle2 className="w-4 h-4 text-emerald-600 mx-auto" />

@@ -692,7 +692,7 @@ export default function ExamsView({
                               : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700'
                           }`}
                         >
-                          {m.mastered ? '✓ ចាំច្បាស់ហើយ' : 'ធីកថា ចាំហើយ'}
+                          {m.mastered ? '✓ ចាំច្បាស់ហើយ' : 'ចាំហើយ'}
                         </button>
                         <button
                           onClick={() => onDeleteMistake(m.id)}

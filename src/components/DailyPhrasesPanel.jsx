@@ -238,7 +238,7 @@ export default function DailyPhrasesPanel({
                       : 'bg-white text-blue-700 hover:bg-blue-50'
                   }`}
                 >
-                  {done ? '✓ ចាំមាត់ហើយ!' : 'ធីកថា ចាំហើយ'}
+                  {done ? '✓ ចាំមាត់ហើយ!' : 'ចាំហើយ'}
                 </button>
               </div>
             );
@@ -370,7 +370,7 @@ export default function DailyPhrasesPanel({
                     }`}
                   >
                     {done ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5" />}
-                    {done ? 'ចាំមាត់ហើយ' : 'ធីកចាំ (+5 XP)'}
+                    {done ? '✓ ចាំមាត់ហើយ' : 'ចាំហើយ (+5 XP)'}
                   </button>
                 </div>
 
