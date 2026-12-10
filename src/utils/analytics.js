@@ -347,10 +347,19 @@ function splitTextIntoChunks(text, maxLen = 175) {
   return chunks;
 }
 
-function pickBestEnglishVoice() {
+function pickBestVoice(langCode = 'en-US') {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
   const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices() || [];
   if (!voices.length) return null;
+  if (langCode.toLowerCase().startsWith('zh')) {
+    return (
+      voices.find((v) => /zh[-_]CN/i.test(v.lang) && /google|ting|xiaoxiao|natural/i.test(v.name)) ||
+      voices.find((v) => /^zh[-_]CN$/i.test(v.lang)) ||
+      voices.find((v) => /^zh/i.test(v.lang)) ||
+      voices.find((v) => /chinese|mandarin/i.test(v.name)) ||
+      null
+    );
+  }
   return (
     voices.find((v) => /en-US/i.test(v.lang) && /google|samantha|natural|aria|jenny/i.test(v.name)) ||
     voices.find((v) => /^en-US$/i.test(v.lang)) ||
@@ -360,7 +369,7 @@ function pickBestEnglishVoice() {
   );
 }
 
-function speakWithWebSpeech(text, rate = 0.95) {
+function speakWithWebSpeech(text, rate = 0.95, langCode = 'en-US') {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   try {
     const synth = window.speechSynthesis;
@@ -368,12 +377,11 @@ function speakWithWebSpeech(text, rate = 0.95) {
     if (synth.speaking || synth.pending) synth.cancel();
 
     const utter = new SpeechSynthesisUtterance(text);
-    const voice = pickBestEnglishVoice();
+    const voice = pickBestVoice(langCode);
     if (voice) utter.voice = voice;
-    utter.lang = voice?.lang || 'en-US';
+    utter.lang = voice?.lang || langCode;
     utter.rate = Math.max(0.6, Math.min(1.2, rate));
     utter.volume = 1;
-    // Keep reference so Android/Chrome doesn't garbage-collect mid-sentence
     activeUtteranceRef = utter;
     utter.onend = () => {
       if (activeUtteranceRef === utter) activeUtteranceRef = null;
@@ -408,23 +416,24 @@ export function stopSpeaking() {
   }
 }
 
-function playChunksQueue(chunks, rate = 0.95) {
+function playChunksQueue(chunks, rate = 0.95, langCode = 'en-US') {
   if (!chunks.length || typeof window === 'undefined') return;
   stopSpeaking();
   const runId = ++currentSpeakRunId;
   const slowParam = rate < 0.85 ? '1' : '0';
+  const apiLang = langCode.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
   const audio = getSharedAudio();
 
   const playNext = (idx) => {
     if (runId !== currentSpeakRunId || idx >= chunks.length) return;
-    const url = `/api/tts?text=${encodeURIComponent(chunks[idx])}&slow=${slowParam}`;
+    const url = `/api/tts?lang=${apiLang}&text=${encodeURIComponent(chunks[idx])}&slow=${slowParam}`;
 
     audio.onended = () => {
       if (runId === currentSpeakRunId) playNext(idx + 1);
     };
     audio.onerror = () => {
       if (runId === currentSpeakRunId) {
-        speakWithWebSpeech(chunks.slice(idx).join('. '), rate);
+        speakWithWebSpeech(chunks.slice(idx).join(' '), rate, langCode);
       }
     };
     audio.src = url;
@@ -432,7 +441,7 @@ function playChunksQueue(chunks, rate = 0.95) {
     if (playPromise && typeof playPromise.catch === 'function') {
       playPromise.catch(() => {
         if (runId === currentSpeakRunId) {
-          speakWithWebSpeech(chunks.slice(idx).join('. '), rate);
+          speakWithWebSpeech(chunks.slice(idx).join(' '), rate, langCode);
         }
       });
     }
@@ -478,7 +487,7 @@ export function playChime(type = 'success') {
 
 export function speakEnglish(text, rate = 0.95) {
   const chunks = splitTextIntoChunks(text, 175);
-  playChunksQueue(chunks, rate);
+  playChunksQueue(chunks, rate, 'en-US');
 }
 
 export function speakDialogue(line1, line2, rate = 0.94) {
@@ -486,5 +495,18 @@ export function speakDialogue(line1, line2, rate = 0.94) {
     ...splitTextIntoChunks(line1, 175),
     ...splitTextIntoChunks(line2, 175)
   ];
-  playChunksQueue(chunks, rate);
+  playChunksQueue(chunks, rate, 'en-US');
+}
+
+export function speakChinese(text, rate = 0.92) {
+  const chunks = splitTextIntoChunks(text, 120);
+  playChunksQueue(chunks, rate, 'zh-CN');
+}
+
+export function speakChineseDialogue(line1, line2, rate = 0.92) {
+  const chunks = [
+    ...splitTextIntoChunks(line1, 120),
+    ...splitTextIntoChunks(line2, 120)
+  ];
+  playChunksQueue(chunks, rate, 'zh-CN');
 }

@@ -11,6 +11,8 @@ function localTtsDevPlugin() {
           const url = new URL(req.url || '/', 'http://localhost');
           const text = (url.searchParams.get('text') || '').trim().slice(0, 200);
           const slow = url.searchParams.get('slow') === '1';
+          const rawLang = url.searchParams.get('lang') || 'en';
+          const tl = rawLang.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
           if (!text) {
             res.statusCode = 400;
             res.end('Missing text');
@@ -18,7 +20,7 @@ function localTtsDevPlugin() {
           }
           const speed = slow ? '0.24' : '1';
           const upstream = await fetch(
-            `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en&ttsspeed=${speed}&q=${encodeURIComponent(
+            `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${tl}&ttsspeed=${speed}&q=${encodeURIComponent(
               text
             )}`,
             {

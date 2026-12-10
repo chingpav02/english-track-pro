@@ -32,26 +32,46 @@ import {
   ARTICLES_AND_EXTRA_RULES
 } from '../data/foundationsData';
 import { PHRASE_CATEGORIES, DAILY_SPOKEN_PHRASES } from '../data/dailyPhrasesData';
+import {
+  CHINESE_TONES,
+  PINYIN_INITIALS,
+  PINYIN_FINALS,
+  CHINESE_LESSONS
+} from '../data/chineseCoreData';
+import { ZH_PHRASE_CATEGORIES, ZH_DAILY_PHRASES } from '../data/chinesePracticeData';
 import { speakEnglish, playChime } from '../utils/analytics';
 
 export default function PrintDocsView({
   state,
   stats,
+  activeLang = 'en',
   initialTemplateId,
   onAddPrintableDoc,
   onUpdatePrintableDoc,
   onDeletePrintableDoc
 }) {
   const [selectedDocId, setSelectedDocId] = useState(
-    initialTemplateId || state.printableDocs[0]?.id || 'sys-schedule-qr'
+    initialTemplateId ||
+      (activeLang === 'zh' ? 'zh-pinyin' : state.printableDocs[0]?.id || 'sys-schedule-qr')
   );
 
   useEffect(() => {
     if (initialTemplateId) setSelectedDocId(initialTemplateId);
   }, [initialTemplateId]);
+
+  useEffect(() => {
+    if (activeLang === 'zh' && !selectedDocId.startsWith('zh-') && selectedDocId !== 'sys-schedule-qr' && selectedDocId !== 'sys-mistakes' && !selectedDocId.startsWith('doc-')) {
+      setSelectedDocId('zh-pinyin');
+    } else if (activeLang === 'en' && selectedDocId.startsWith('zh-')) {
+      setSelectedDocId(state.printableDocs[0]?.id || 'sys-schedule-qr');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLang]);
+
   const [fontSize, setFontSize] = useState('normal'); // 'compact' | 'normal' | 'large'
   const [inkSaver, setInkSaver] = useState(false);
   const [printPhraseCat, setPrintPhraseCat] = useState('ALL');
+  const [printZhPhraseCat, setPrintZhPhraseCat] = useState('ALL');
 
   // Desk QR Code for Printable Schedule Sheet
   const [deskQrUrl, setDeskQrUrl] = useState('');
@@ -199,49 +219,85 @@ export default function PrintDocsView({
           </div>
         </div>
 
-        {/* Built-in Smart Templates */}
+        {/* Built-in Smart Templates (cleanly filtered by active language!) */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs space-y-2">
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
-            ឯកសារស្វ័យប្រវត្តិ (Auto-Synced A4)
+            {activeLang === 'zh'
+              ? 'ឯកសារស្វ័យប្រវត្តិ ភាសាចិន (Chinese A4)'
+              : 'ឯកសារស្វ័យប្រវត្តិ ភាសាអង់គ្លេស (English A4)'}
           </div>
-          {[
-            {
-              id: 'sys-schedule-qr',
-              title: 'កាលវិភាគរៀន + QR បិទលើតុ',
-              desc: 'មានតារាងធីកវត្តមានប្រចាំសប្ដាហ៍ និង QR ស្គេន',
-              icon: CalendarCheck
-            },
-            {
-              id: 'sys-phrases',
-              title: `ឃ្លានិយាយប្រចាំថ្ងៃ (${DAILY_SPOKEN_PHRASES.length} ឃ្លា)`,
-              desc: 'អាចជ្រើសព្រីនតាមស្ថានភាព ឬទាំងអស់សម្រាប់ទន្ទេញខាងក្រៅ',
-              icon: MessageCircle
-            },
-            {
-              id: 'sys-grammar',
-              title: 'តារាងទាំង ១២ កាលពេញលេញ (12 Tenses)',
-              desc: 'រូបមន្ត (+ / - / ?) ការប្រើប្រាស់ ពាក្យសម្គាល់ & ឧទាហរណ៍',
-              icon: BookOpen
-            },
-            {
-              id: 'sys-verbs',
-              title: `តារាងកិរិយាស័ព្ទ V1–V2–V3 (${VERBS_V1_V2_V3.length} ពាក្យ)`,
-              desc: 'បែងចែកតាមក្រុម A-A-A, A-B-B, A-B-C + ច្បាប់ -ed',
-              icon: Table2
-            },
-            {
-              id: 'sys-foundations',
-              title: 'សន្លឹកមូលដ្ឋានគ្រឹះ (Pronouns & Rules)',
-              desc: 'សព្វនាម ៥ ទម្រង់, ពាក្យសួរ ១២, លំដាប់ពាក្យ, Articles & If',
-              icon: Compass
-            },
-            {
-              id: 'sys-mistakes',
-              title: `បញ្ជីកំហុសប្រឡងត្រូវរំឭក (${state.mistakeBank.length})`,
-              desc: 'ទាញយកស្វ័យប្រវត្តិពីសំណួរដែលធ្លាប់ធ្វើខុស',
-              icon: AlertTriangle
-            }
-          ].map((tpl) => {
+          {(activeLang === 'zh'
+            ? [
+                {
+                  id: 'zh-pinyin',
+                  title: 'តារាងភីនអ៊ីនពេញលេញ (23 ព្យញ្ជនៈ + 24 ស្រៈ + 4 សំឡេង)',
+                  desc: 'មានគន្លឹះអានជាខ្មែរ & អក្សរគំរូ ព្រីនទុកមើលខាងក្រៅ',
+                  icon: BookOpen
+                },
+                {
+                  id: 'zh-phrases',
+                  title: `ឃ្លានិយាយចិនប្រចាំថ្ងៃ (${ZH_DAILY_PHRASES.length} ឃ្លា)`,
+                  desc: 'អក្សរចិន + Pinyin + ខ្មែរ + ឆ្លើយតបគូ (ព្រីនតាមប្រភេទ)',
+                  icon: MessageCircle
+                },
+                {
+                  id: 'zh-hsk-vocab',
+                  title: 'សង្ខេបវេយ្យាករណ៍ & ពាក្យ HSK 1–3',
+                  desc: 'រូបមន្តស្នូលទាំង ៨ មេរៀន + វាក្យសព្ទ HSK សំខាន់ៗ',
+                  icon: Table2
+                },
+                {
+                  id: 'sys-schedule-qr',
+                  title: 'កាលវិភាគរៀន + QR បិទលើតុ',
+                  desc: 'តារាងធីកវត្តមានប្រចាំសប្ដាហ៍ និង QR ស្គេន',
+                  icon: CalendarCheck
+                },
+                {
+                  id: 'sys-mistakes',
+                  title: `បញ្ជីកំហុសប្រឡងត្រូវរំឭក (${state.mistakeBank.length})`,
+                  desc: 'ទាញយកស្វ័យប្រវត្តិពីសំណួរដែលធ្លាប់ធ្វើខុស',
+                  icon: AlertTriangle
+                }
+              ]
+            : [
+                {
+                  id: 'sys-schedule-qr',
+                  title: 'កាលវិភាគរៀន + QR បិទលើតុ',
+                  desc: 'មានតារាងធីកវត្តមានប្រចាំសប្ដាហ៍ និង QR ស្គេន',
+                  icon: CalendarCheck
+                },
+                {
+                  id: 'sys-phrases',
+                  title: `ឃ្លានិយាយប្រចាំថ្ងៃ (${DAILY_SPOKEN_PHRASES.length} ឃ្លា)`,
+                  desc: 'អាចជ្រើសព្រីនតាមស្ថានភាព ឬទាំងអស់សម្រាប់ទន្ទេញខាងក្រៅ',
+                  icon: MessageCircle
+                },
+                {
+                  id: 'sys-grammar',
+                  title: 'តារាងទាំង ១២ កាលពេញលេញ (12 Tenses)',
+                  desc: 'រូបមន្ត (+ / - / ?) ការប្រើប្រាស់ ពាក្យសម្គាល់ & ឧទាហរណ៍',
+                  icon: BookOpen
+                },
+                {
+                  id: 'sys-verbs',
+                  title: `តារាងកិរិយាស័ព្ទ V1–V2–V3 (${VERBS_V1_V2_V3.length} ពាក្យ)`,
+                  desc: 'បែងចែកតាមក្រុម A-A-A, A-B-B, A-B-C + ច្បាប់ -ed',
+                  icon: Table2
+                },
+                {
+                  id: 'sys-foundations',
+                  title: 'សន្លឹកមូលដ្ឋានគ្រឹះ (Pronouns & Rules)',
+                  desc: 'សព្វនាម ៥ ទម្រង់, ពាក្យសួរ ១២, លំដាប់ពាក្យ, Articles & If',
+                  icon: Compass
+                },
+                {
+                  id: 'sys-mistakes',
+                  title: `បញ្ជីកំហុសប្រឡងត្រូវរំឭក (${state.mistakeBank.length})`,
+                  desc: 'ទាញយកស្វ័យប្រវត្តិពីសំណួរដែលធ្លាប់ធ្វើខុស',
+                  icon: AlertTriangle
+                }
+              ]
+          ).map((tpl) => {
             const Icon = tpl.icon;
             const active = selectedDocId === tpl.id;
             return (
@@ -291,6 +347,27 @@ export default function PrintDocsView({
             <p className="text-[11px] text-slate-500">
               💡 ណែនាំ៖ ព្រីន ១ ក្រុម/សប្ដាហ៍ (១២–១៦ ឃ្លា) ល្មមស្អាតលើក្រដាស A4 តែ ១ សន្លឹក ងាយកាន់មើល និងឆាប់ចាំ!
             </p>
+          </div>
+        )}
+
+        {/* Category Picker for Chinese Printable Phrases */}
+        {selectedDocId === 'zh-phrases' && (
+          <div className="bg-white rounded-2xl border border-red-200 p-4 shadow-xs space-y-2">
+            <label className="block text-xs font-bold text-slate-800">
+              ជ្រើសក្រុមឃ្លានិយាយចិនសម្រាប់ព្រីនលើក្រដាស A4៖
+            </label>
+            <select
+              value={printZhPhraseCat}
+              onChange={(e) => setPrintZhPhraseCat(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50"
+            >
+              <option value="ALL">ទាំងអស់ ({ZH_DAILY_PHRASES.length} ឃ្លា — គ្រប់ស្ថានភាព)</option>
+              {ZH_PHRASE_CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label} ({ZH_DAILY_PHRASES.filter((p) => p.category === c.id).length} ឃ្លា)
+                </option>
+              ))}
+            </select>
           </div>
         )}
 
@@ -493,7 +570,13 @@ export default function PrintDocsView({
               </div>
               <h1 className="text-xl font-extrabold text-slate-900 leading-tight">
                 {selectedDocId === 'sys-schedule-qr'
-                  ? 'កាលវិភាគរៀនអង់គ្លេស & បណ្ណស្គេន QR បិទលើតុ'
+                  ? 'កាលវិភាគរៀន & បណ្ណស្គេន QR បិទលើតុ'
+                  : selectedDocId === 'zh-pinyin'
+                  ? 'តារាងភីនអ៊ីនភាសាចិនពេញលេញ (23 ព្យញ្ជនៈ + 24 ស្រៈ + 4 សំឡេង)'
+                  : selectedDocId === 'zh-phrases'
+                  ? 'ឃ្លានិយាយភាសាចិនប្រចាំថ្ងៃ (Everyday Spoken Mandarin)'
+                  : selectedDocId === 'zh-hsk-vocab'
+                  ? 'សង្ខេបវេយ្យាករណ៍ & វាក្យសព្ទ HSK 1–3 (汉字 + Pinyin + ខ្មែរ)'
                   : selectedDocId === 'sys-phrases'
                   ? 'សន្លឹកឃ្លានិយាយអង់គ្លេសប្រចាំថ្ងៃ (Everyday Spoken Phrases)'
                   : selectedDocId === 'sys-grammar'
@@ -509,6 +592,12 @@ export default function PrintDocsView({
               <p className="text-xs text-slate-600 mt-1">
                 {selectedDocId === 'sys-schedule-qr'
                   ? 'បោះពុម្ពបិទលើតុ ឬជញ្ជាំង — ស្គេន QR មុនម៉ោងរៀន និងធីកវត្តមានប្រចាំសប្ដាហ៍ដោយដៃ'
+                  : selectedDocId === 'zh-pinyin'
+                  ? 'គន្លឹះអានសំឡេងចិនទាំង ៤, ព្យញ្ជនៈដើម ២៣ តួ និងស្រៈ ២៤ តួ ជាមួយការពន្យល់ខ្មែរ'
+                  : selectedDocId === 'zh-phrases'
+                  ? 'ហាត់និយាយ ៥ ឃ្លាចិនក្នុង ១ ថ្ងៃពេលនៅឆ្ងាយពីកុំព្យូទ័រ រួចធីកប្រអប់ ☐ ពេលចាំមាត់!'
+                  : selectedDocId === 'zh-hsk-vocab'
+                  ? 'រូបមន្តប្រយោគស្នូល HSK 1 → HSK 3 និងតារាងពាក្យសំខាន់សម្រាប់រំឭកលើក្រដាស'
                   : selectedDocId === 'sys-phrases'
                   ? 'ហាត់អានឮៗ ៥ ឃ្លាក្នុង ១ ថ្ងៃពេលនៅឆ្ងាយពីកុំព្យូទ័រ រួចធីកប្រអប់ ☐ ពេលចាំមាត់!'
                   : selectedDocId === 'sys-grammar'
@@ -639,6 +728,184 @@ export default function PrintDocsView({
                   <div className="border-b border-dotted border-slate-400 h-3" />
                   <div className="border-b border-dotted border-slate-400 h-3" />
                 </div>
+              </div>
+            </div>
+          )}
+
+          {/* CHINESE TEMPLATE A: COMPLETE PINYIN (TONES + 23 INITIALS + 24 FINALS) */}
+          {selectedDocId === 'zh-pinyin' && (
+            <div className="space-y-4 text-[11px]">
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ១. សូរសំឡេងទាំង ៤ + សំឡេងស្រាល (4 Tones / 声调)
+                </h3>
+                <table className="w-full border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 py-1 px-2 text-left">សំឡេង</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">សញ្ញា & លំនាំ</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">របៀបអាន</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">ឧទាហរណ៍</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CHINESE_TONES.map((t) => (
+                      <tr key={t.id}>
+                        <td className="border border-slate-400 py-1 px-2 font-bold">{t.num}</td>
+                        <td className="border border-slate-400 py-1 px-2 font-mono-num">
+                          {t.mark} ({t.contour})
+                        </td>
+                        <td className="border border-slate-400 py-1 px-2">{t.kmDesc}</td>
+                        <td className="border border-slate-400 py-1 px-2 font-bold">
+                          {t.sampleHanzi} ({t.samplePinyin}) = {t.sampleKm}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ២. ព្យញ្ជនៈដើមទាំង ២៣ តួ (23 Initials / 声母)
+                </h3>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PINYIN_INITIALS.map((i) => (
+                    <div key={i.sym} className="border border-slate-400 rounded p-1.5">
+                      <strong className="font-mono-num text-red-700 text-xs">{i.sym}</strong> — {i.kmSound} •{' '}
+                      <strong>{i.hanzi}</strong> ({i.pinyin}) {i.km}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ៣. ស្រៈទាំង ២៤ តួ (24 Finals / 韵母)
+                </h3>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {PINYIN_FINALS.map((f) => (
+                    <div key={f.sym} className="border border-slate-400 rounded p-1.5">
+                      <strong className="font-mono-num text-red-700 text-xs">{f.sym}</strong> — {f.kmSound} •{' '}
+                      <strong>{f.hanzi}</strong> ({f.pinyin}) {f.km}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* CHINESE TEMPLATE B: EVERYDAY SPOKEN PHRASES A4 */}
+          {selectedDocId === 'zh-phrases' && (
+            <div className="space-y-4">
+              {ZH_PHRASE_CATEGORIES.filter(
+                (cat) => printZhPhraseCat === 'ALL' || cat.id === printZhPhraseCat
+              ).map((cat) => {
+                const list = ZH_DAILY_PHRASES.filter((p) => p.category === cat.id);
+                return (
+                  <div key={cat.id} className="space-y-1.5">
+                    <h3 className="text-xs font-extrabold text-slate-900 bg-slate-100 border border-slate-400 px-2.5 py-1 rounded">
+                      {cat.label} — {cat.zh} ({list.length} ឃ្លា)
+                    </h3>
+                    <table className="w-full border-collapse border border-slate-400 text-[11px]">
+                      <thead>
+                        <tr className="bg-slate-50 text-slate-800">
+                          <th className="border border-slate-400 py-1 px-1 text-center w-7">#</th>
+                          <th className="border border-slate-400 py-1 px-2 text-left">អក្សរចិន & Pinyin</th>
+                          <th className="border border-slate-400 py-1 px-2 text-left">ន័យខ្មែរ</th>
+                          <th className="border border-slate-400 py-1 px-2 text-left">ឆ្លើយតបគូ (Reply)</th>
+                          <th className="border border-slate-400 py-1 px-1 text-center w-8">ចាំ</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {list.map((p, idx) => (
+                          <tr key={p.id} className="print-avoid-break">
+                            <td className="border border-slate-400 py-1 px-1 text-center font-mono-num font-bold">
+                              {idx + 1}
+                            </td>
+                            <td className="border border-slate-400 py-1 px-2 align-top">
+                              <div className="font-bold text-slate-900">{p.hanzi}</div>
+                              <div className="font-mono-num text-[10px] text-red-700">{p.pinyin}</div>
+                            </td>
+                            <td className="border border-slate-400 py-1 px-2 align-top font-semibold text-slate-800">
+                              {p.km}
+                            </td>
+                            <td className="border border-slate-400 py-1 px-2 align-top text-slate-700">
+                              <div>{p.replyHanzi}</div>
+                              <div className="font-mono-num text-[10px] text-slate-500">{p.replyPinyin}</div>
+                            </td>
+                            <td className="border border-slate-400 py-1 px-1 text-center">☐</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* CHINESE TEMPLATE C: HSK 1-3 GRAMMAR & CORE VOCABULARY */}
+          {selectedDocId === 'zh-hsk-vocab' && (
+            <div className="space-y-4 text-[11px]">
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ១. រូបមន្តវេយ្យាករណ៍ស្នូល HSK 1 → HSK 3
+                </h3>
+                <table className="w-full border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">ប្រធានបទ</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">រូបមន្តគន្លឹះ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CHINESE_LESSONS.map((l) => (
+                      <tr key={l.id} className="print-avoid-break">
+                        <td className="border border-slate-400 py-1 px-2 font-bold whitespace-nowrap">{l.level}</td>
+                        <td className="border border-slate-400 py-1 px-2 font-semibold">{l.title}</td>
+                        <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-800 font-bold">
+                          {l.formula}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div>
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ២. តារាងវាក្យសព្ទគន្លឹះ HSK 1–3 ({CHINESE_LESSONS.reduce((a, l) => a + l.vocab.length, 0)} ពាក្យ)
+                </h3>
+                <table className="w-full border-collapse border border-slate-400">
+                  <thead>
+                    <tr className="bg-slate-100">
+                      <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">អក្សរចិន (汉字)</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">Pinyin</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">ន័យខ្មែរ</th>
+                      <th className="border border-slate-400 py-1 px-2 text-left">ឧទាហរណ៍</th>
+                      <th className="border border-slate-400 py-1 px-1 text-center w-8">ចាំ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CHINESE_LESSONS.flatMap((l) =>
+                      l.vocab.map((v, i) => (
+                        <tr key={`${l.id}-${i}`} className="print-avoid-break">
+                          <td className="border border-slate-400 py-1 px-2 font-bold whitespace-nowrap">{l.level}</td>
+                          <td className="border border-slate-400 py-1 px-2 font-extrabold text-sm">{v.hanzi}</td>
+                          <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-700 font-bold">
+                            {v.pinyin}
+                          </td>
+                          <td className="border border-slate-400 py-1 px-2 font-semibold">{v.km}</td>
+                          <td className="border border-slate-400 py-1 px-2 text-slate-700">{v.example}</td>
+                          <td className="border border-slate-400 py-1 px-1 text-center">☐</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

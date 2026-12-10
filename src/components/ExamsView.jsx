@@ -16,17 +16,20 @@ import {
   Trash2
 } from 'lucide-react';
 import { EXAM_CATALOG } from '../data/examsData';
+import { CHINESE_EXAMS } from '../data/chinesePracticeData';
 import { SKILL_META, formatDateISO } from '../data/defaultData';
-import { getGradeBadge, playChime, speakEnglish } from '../utils/analytics';
+import { getGradeBadge, playChime, speakEnglish, speakChinese } from '../utils/analytics';
 
 export default function ExamsView({
   state,
+  activeLang = 'en',
   onCompleteExam,
   onToggleMistakeMastered,
   onDeleteMistake,
   onLogExternalExam,
   onNavigate
 }) {
+  const catalogForLang = activeLang === 'zh' ? CHINESE_EXAMS : EXAM_CATALOG;
   const [subTab, setSubTab] = useState('catalog'); // 'catalog' | 'mistakes' | 'history'
   const [activeExam, setActiveExam] = useState(null);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -242,14 +245,22 @@ export default function ExamsView({
               <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => speakEnglish(q.audioText, 0.95)}
+                  onClick={() =>
+                    q.audioLang === 'zh'
+                      ? speakChinese(q.audioText, 0.92)
+                      : speakEnglish(q.audioText, 0.95)
+                  }
                   className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Play className="w-3.5 h-3.5" /> ស្តាប់ធម្មតា (1.0x)
                 </button>
                 <button
                   type="button"
-                  onClick={() => speakEnglish(q.audioText, 0.72)}
+                  onClick={() =>
+                    q.audioLang === 'zh'
+                      ? speakChinese(q.audioText, 0.7)
+                      : speakEnglish(q.audioText, 0.72)
+                  }
                   className="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold cursor-pointer"
                 >
                   ស្តាប់យឺត (0.75x)
@@ -454,7 +465,13 @@ export default function ExamsView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-xl shadow-xs w-fit">
           {[
-            { id: 'catalog', label: 'វិញ្ញាសាប្រឡង (6)' },
+            {
+              id: 'catalog',
+              label:
+                activeLang === 'zh'
+                  ? `វិញ្ញាសាប្រឡងចិន HSK (${catalogForLang.length})`
+                  : `វិញ្ញាសាប្រឡងអង់គ្លេស (${catalogForLang.length})`
+            },
             { id: 'mistakes', label: `ឃ្លាំងកំហុស (${unmasteredCount})` },
             { id: 'history', label: `ប្រវត្តិពិន្ទុ (${state.examHistory.length})` }
           ].map((t) => (
@@ -565,7 +582,7 @@ export default function ExamsView({
       {/* Sub-tab 1: Exam Catalog */}
       {subTab === 'catalog' && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {EXAM_CATALOG.map((exam) => {
+          {catalogForLang.map((exam) => {
             const pastRuns = state.examHistory.filter((h) => h.examId === exam.id);
             const bestScore = pastRuns.length ? Math.max(...pastRuns.map((p) => p.score)) : null;
 

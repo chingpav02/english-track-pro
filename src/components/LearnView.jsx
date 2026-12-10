@@ -664,51 +664,114 @@ export default function LearnView({
   const completionPct = Math.round((completedLessons.length / LESSONS_DATA.length) * 100);
   const activeShadowPack = SHADOWING_PACKS.find((p) => p.id === activePackId) || SHADOWING_PACKS[0];
 
+  const ENGLISH_GROUPS = [
+    {
+      id: 'study',
+      label: 'មេរៀន & វេយ្យាករណ៍',
+      icon: BookOpen,
+      defaultTab: 'lessons',
+      tabs: [
+        { id: 'lessons', label: `មេរៀន A1–B1 (${completedLessons.length}/${LESSONS_DATA.length})`, icon: BookOpen },
+        { id: 'foundations', label: 'មូលដ្ឋានគ្រឹះ', icon: Compass },
+        { id: 'tenses', label: 'ទាំង ១២ កាល', icon: ListChecks },
+        { id: 'verbs', label: 'កិរិយាស័ព្ទ V1–V2–V3', icon: Table2 }
+      ]
+    },
+    {
+      id: 'speak',
+      label: 'និយាយ & ស្តាប់',
+      icon: MessageCircle,
+      defaultTab: 'phrases',
+      tabs: [
+        { id: 'phrases', label: 'ឃ្លានិយាយប្រចាំថ្ងៃ (108)', icon: MessageCircle },
+        { id: 'shadowing', label: 'ហាត់ស្តាប់ & និយាយតាម', icon: Mic }
+      ]
+    },
+    {
+      id: 'practice',
+      label: 'ហាត់អនុវត្ត',
+      icon: Puzzle,
+      defaultTab: 'builder',
+      tabs: [
+        { id: 'builder', label: 'តម្រៀបប្រយោគ (16)', icon: Puzzle },
+        { id: 'reader', label: 'អានអត្ថបទ (Reader)', icon: BookMarked },
+        { id: 'writing', label: 'ហាត់សរសេរប្រចាំថ្ងៃ', icon: PenTool }
+      ]
+    },
+    {
+      id: 'srs',
+      label: `Flashcards (${dueCards.length})`,
+      icon: Layers,
+      defaultTab: 'flashcards',
+      tabs: []
+    }
+  ];
+
+  const activeGroup =
+    ENGLISH_GROUPS.find((g) => g.defaultTab === subTab || g.tabs.some((t) => t.id === subTab)) ||
+    ENGLISH_GROUPS[0];
+
   return (
-    <div className="space-y-6">
-      {/* Studio Sub-Navigation + Progress */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-xl shadow-xs">
-          {[
-            { id: 'lessons', label: `មេរៀន A1–B1 (${completedLessons.length}/${LESSONS_DATA.length})`, icon: BookOpen },
-            { id: 'phrases', label: 'ឃ្លានិយាយប្រចាំថ្ងៃ (108)', icon: MessageCircle },
-            { id: 'foundations', label: 'មូលដ្ឋានគ្រឹះ', icon: Compass },
-            { id: 'tenses', label: 'ទាំង ១២ កាល', icon: ListChecks },
-            { id: 'verbs', label: 'V1–V2–V3', icon: Table2 },
-            { id: 'builder', label: 'តម្រៀបប្រយោគ', icon: Puzzle },
-            { id: 'reader', label: 'អានអត្ថបទ', icon: BookMarked },
-            { id: 'flashcards', label: `Flashcards SRS (${dueCards.length})`, icon: Layers },
-            { id: 'shadowing', label: 'ស្តាប់ & និយាយ', icon: Mic },
-            { id: 'writing', label: 'ហាត់សរសេរ', icon: PenTool }
-          ].map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setSubTab(tab.id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
-                  subTab === tab.id
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {tab.label}
-              </button>
-            );
-          })}
+    <div className="space-y-5">
+      {/* Clean 4-Group Primary Navigation + Progress */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-3.5 shadow-xs space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 flex-1">
+            {ENGLISH_GROUPS.map((grp) => {
+              const Icon = grp.icon;
+              const isActive = activeGroup.id === grp.id;
+              return (
+                <button
+                  key={grp.id}
+                  onClick={() => setSubTab(grp.defaultTab)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-xs'
+                      : 'bg-slate-50 text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{grp.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center justify-between lg:justify-end gap-2.5 px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 shrink-0">
+            <span className="text-[11px] font-semibold text-slate-500">មេរៀន A1–B1៖</span>
+            <div className="w-20 h-2 rounded-full bg-slate-200 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+            <span className="text-xs font-extrabold font-mono-num text-emerald-700">{completionPct}%</span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 bg-white border border-slate-200 rounded-xl px-4 py-2 shadow-xs">
-          <div className="text-xs font-semibold text-slate-600">វឌ្ឍនភាពមេរៀន៖</div>
-          <div className="w-28 h-2 rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-emerald-500 transition-all duration-500"
-              style={{ width: `${completionPct}%` }}
-            />
+        {/* Clean Secondary Sub-Pills (only shown for active group) */}
+        {activeGroup.tabs.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100">
+            {activeGroup.tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isCurrent = subTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setSubTab(tab.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                    isCurrent
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50 border border-transparent'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-          <span className="text-xs font-extrabold font-mono-num text-emerald-700">{completionPct}%</span>
-        </div>
+        )}
       </div>
 
       {/* SUB-TAB 1: STRUCTURED LESSONS A1 -> B1 */}

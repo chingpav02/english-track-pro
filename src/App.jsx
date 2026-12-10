@@ -22,9 +22,10 @@ import {
   Volume2
 } from 'lucide-react';
 import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
-import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime, speakEnglish } from './utils/analytics';
+import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime, speakEnglish, speakChinese } from './utils/analytics';
 import DashboardView from './components/DashboardView';
 import LearnView from './components/LearnView';
+import ChineseLearnView from './components/ChineseLearnView';
 import AttendanceView from './components/AttendanceView';
 import ExamsView from './components/ExamsView';
 import RankingGoalsView from './components/RankingGoalsView';
@@ -33,10 +34,11 @@ import SettingsView from './components/SettingsView';
 
 const STORAGE_KEY = 'englishtrack_pro_v1';
 const SESSION_STORAGE_KEY = 'englishtrack_session_v1';
+const LANG_STORAGE_KEY = 'englishtrack_lang_v1';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ផ្ទាំងវិភាគ', sub: 'Analytics', icon: LayoutDashboard },
-  { id: 'learn', label: 'បន្ទប់រៀនអង់គ្លេស', sub: 'Lessons & Practice', icon: BookOpen },
+  { id: 'learn', label: 'បន្ទប់រៀន', sub: 'Lessons & Practice', icon: BookOpen },
   { id: 'attendance', label: 'វត្តមាន & ស្គេន QR', sub: 'Check-in & Schedule', icon: QrCode },
   { id: 'exams', label: 'ការប្រឡង & កំហុស', sub: 'Exams & Audio', icon: GraduationCap },
   { id: 'ranking', label: 'ចំណាត់ថ្នាក់ & គោលដៅ', sub: 'Catch-up & Goals', icon: Trophy },
@@ -59,7 +61,22 @@ export default function App() {
   });
 
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeLang, setActiveLang] = useState(() => {
+    try {
+      return localStorage.getItem(LANG_STORAGE_KEY) === 'zh' ? 'zh' : 'en';
+    } catch {
+      return 'en';
+    }
+  });
   const [printTemplateId, setPrintTemplateId] = useState(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, activeLang);
+    } catch {
+      // ignore
+    }
+  }, [activeLang]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [alarmBanner, setAlarmBanner] = useState(null);
   const [autoAbsentNotice, setAutoAbsentNotice] = useState([]);
@@ -602,15 +619,47 @@ export default function App() {
       {/* Desktop Sidebar (hidden on print) */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-68 bg-white border-r border-slate-200/90 fixed inset-y-0 left-0 z-30">
         {/* Brand */}
-        <div className="p-5 border-b border-slate-100 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-blue-600/25">
-            <BookOpenCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="font-extrabold text-slate-900 tracking-tight leading-tight">
-              EnglishTrack <span className="text-blue-600">Pro</span>
+        <div className="p-5 border-b border-slate-100 space-y-3.5">
+          <div className="flex items-center gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl text-white flex items-center justify-center shadow-sm transition ${
+                activeLang === 'zh'
+                  ? 'bg-gradient-to-br from-red-600 to-rose-600 shadow-red-600/25'
+                  : 'bg-gradient-to-br from-blue-600 to-indigo-600 shadow-blue-600/25'
+              }`}
+            >
+              <BookOpenCheck className="w-5 h-5" />
             </div>
-            <div className="text-[11px] text-slate-500">ប្រព័ន្ធតាមដានអង់គ្លេសផ្ទាល់ខ្លួន</div>
+            <div>
+              <div className="font-extrabold text-slate-900 tracking-tight leading-tight">
+                LangTrack <span className={activeLang === 'zh' ? 'text-red-600' : 'text-blue-600'}>Pro</span>
+              </div>
+              <div className="text-[11px] text-slate-500">រៀនភាសាអង់គ្លេស & ភាសាចិន</div>
+            </div>
+          </div>
+
+          {/* Clean 2-Language Switcher Pill */}
+          <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+            <button
+              onClick={() => setActiveLang('en')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                activeLang === 'en'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              EN អង់គ្លេស
+            </button>
+            <button
+              onClick={() => setActiveLang('zh')}
+              className={`py-1.5 px-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                activeLang === 'zh'
+                  ? 'bg-white text-red-600 shadow-xs'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              中文 ភាសាចិន
+            </button>
           </div>
         </div>
 
@@ -619,20 +668,30 @@ export default function App() {
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
+            const activeCls =
+              activeLang === 'zh'
+                ? 'bg-red-600 text-white shadow-sm shadow-red-600/20'
+                : 'bg-blue-600 text-white shadow-sm shadow-blue-600/20';
             return (
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left transition cursor-pointer ${
                   active
-                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/20'
+                    ? activeCls
                     : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
                 }`}
               >
                 <Icon className={`w-5 h-5 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
                 <div>
-                  <div className="text-xs font-bold leading-snug">{item.label}</div>
-                  <div className={`text-[10px] ${active ? 'text-blue-100' : 'text-slate-400'}`}>
+                  <div className="text-xs font-bold leading-snug">
+                    {item.id === 'learn'
+                      ? activeLang === 'zh'
+                        ? 'បន្ទប់រៀនចិន (HSK)'
+                        : 'បន្ទប់រៀនអង់គ្លេស'
+                      : item.label}
+                  </div>
+                  <div className={`text-[10px] ${active ? 'text-white/80' : 'text-slate-400'}`}>
                     {item.sub}
                   </div>
                 </div>
@@ -671,24 +730,49 @@ export default function App() {
             onClick={() => setMobileMenuOpen(false)}
           />
           <div className="relative w-72 max-w-[85vw] bg-white h-full shadow-2xl flex flex-col z-10">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center">
-                  <BookOpenCheck className="w-5 h-5" />
+            <div className="p-4 border-b border-slate-100 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`w-9 h-9 rounded-xl text-white flex items-center justify-center ${
+                      activeLang === 'zh' ? 'bg-red-600' : 'bg-blue-600'
+                    }`}
+                  >
+                    <BookOpenCheck className="w-5 h-5" />
+                  </div>
+                  <span className="font-extrabold text-slate-900">LangTrack Pro</span>
                 </div>
-                <span className="font-extrabold text-slate-900">EnglishTrack Pro</span>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
-              <button
-                onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+                <button
+                  onClick={() => setActiveLang('en')}
+                  className={`py-1.5 rounded-lg text-xs font-extrabold ${
+                    activeLang === 'en' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  EN អង់គ្លេស
+                </button>
+                <button
+                  onClick={() => setActiveLang('zh')}
+                  className={`py-1.5 rounded-lg text-xs font-extrabold ${
+                    activeLang === 'zh' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500'
+                  }`}
+                >
+                  中文 ភាសាចិន
+                </button>
+              </div>
             </div>
             <nav className="p-3 space-y-1 flex-1">
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = activeTab === item.id;
+                const activeBg = activeLang === 'zh' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white';
                 return (
                   <button
                     key={item.id}
@@ -697,11 +781,17 @@ export default function App() {
                       setMobileMenuOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-left ${
-                      active ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-100'
+                      active ? activeBg : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     <Icon className="w-5 h-5" />
-                    <span className="text-xs font-bold">{item.label}</span>
+                    <span className="text-xs font-bold">
+                      {item.id === 'learn'
+                        ? activeLang === 'zh'
+                          ? 'បន្ទប់រៀនចិន (HSK)'
+                          : 'បន្ទប់រៀនអង់គ្លេស'
+                        : item.label}
+                    </span>
                   </button>
                 );
               })}
@@ -724,7 +814,11 @@ export default function App() {
               </button>
               <div>
                 <h1 className="text-base sm:text-lg font-extrabold text-slate-900 leading-tight">
-                  {currentNav.label}
+                  {activeTab === 'learn'
+                    ? activeLang === 'zh'
+                      ? 'បន្ទប់រៀនភាសាចិន (HSK 1–3)'
+                      : 'បន្ទប់រៀនភាសាអង់គ្លេស (A1–B1)'
+                    : currentNav.label}
                 </h1>
                 <p className="text-[11px] text-slate-500 hidden sm:block">
                   ថ្ងៃ{dayLabel.full} ({todayIso}) • ម៉ោងរៀនថ្ងៃនេះ៖{' '}
@@ -734,6 +828,25 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              {/* Mobile/Compact Language Switcher Pill */}
+              <div className="flex lg:hidden items-center p-0.5 bg-slate-100 rounded-xl border border-slate-200">
+                <button
+                  onClick={() => setActiveLang('en')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                    activeLang === 'en' ? 'bg-blue-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  onClick={() => setActiveLang('zh')}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                    activeLang === 'zh' ? 'bg-red-600 text-white' : 'text-slate-600'
+                  }`}
+                >
+                  中文
+                </button>
+              </div>
               {/* Persistent Global Live Study Timer Pill (visible across ALL tabs!) */}
               {(studySession.running || elapsedSec > 0) && (
                 <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-mono-num shadow-xs">
@@ -771,11 +884,23 @@ export default function App() {
                 </div>
               )}
 
-              {/* Quick Sound Test Button (especially helpful on Mobile!) */}
+              {/* Quick Sound Test Button (tests English or Chinese depending on active language!) */}
               <button
-                onClick={() => speakEnglish('Hello! Your English audio is working clearly.', 0.95)}
-                title="សាកល្បងសំឡេងអង់គ្លេស (Test Audio)"
-                className="p-2 rounded-xl border bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100 transition cursor-pointer"
+                onClick={() =>
+                  activeLang === 'zh'
+                    ? speakChinese('你好！你的中文声音非常清楚。加油！', 0.92)
+                    : speakEnglish('Hello! Your English audio is working clearly.', 0.95)
+                }
+                title={
+                  activeLang === 'zh'
+                    ? 'សាកល្បងសំឡេងភាសាចិន (Test Chinese Audio)'
+                    : 'សាកល្បងសំឡេងអង់គ្លេស (Test Audio)'
+                }
+                className={`p-2 rounded-xl border transition cursor-pointer ${
+                  activeLang === 'zh'
+                    ? 'bg-red-50 border-red-200 text-red-600 hover:bg-red-100'
+                    : 'bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100'
+                }`}
               >
                 <Volume2 className="w-4 h-4" />
               </button>
@@ -915,7 +1040,7 @@ export default function App() {
             {activeTab === 'dashboard' && (
               <DashboardView state={state} stats={stats} onNavigate={setActiveTab} />
             )}
-            {activeTab === 'learn' && (
+            {activeTab === 'learn' && activeLang === 'en' && (
               <LearnView
                 state={state}
                 onCompleteLesson={handleCompleteLesson}
@@ -926,6 +1051,19 @@ export default function App() {
                 onCompleteReader={handleCompleteReader}
                 onSaveWritingEntry={handleSaveWritingEntry}
                 onDeleteWritingEntry={handleDeleteWritingEntry}
+                onExportVocabToPrint={handleExportVocabToPrint}
+                onOpenPrintTemplate={handleOpenPrintTemplate}
+                onNavigate={setActiveTab}
+              />
+            )}
+            {activeTab === 'learn' && activeLang === 'zh' && (
+              <ChineseLearnView
+                state={state}
+                onCompleteLesson={handleCompleteLesson}
+                onToggleFlashcardMastered={handleToggleFlashcardMastered}
+                onRateSrsCard={handleRateSrsCard}
+                onAddCustomWord={handleAddCustomWord}
+                onSolvePuzzle={handleSolvePuzzle}
                 onExportVocabToPrint={handleExportVocabToPrint}
                 onOpenPrintTemplate={handleOpenPrintTemplate}
                 onNavigate={setActiveTab}
@@ -952,6 +1090,7 @@ export default function App() {
             {activeTab === 'exams' && (
               <ExamsView
                 state={state}
+                activeLang={activeLang}
                 onCompleteExam={handleCompleteExam}
                 onToggleMistakeMastered={handleToggleMistakeMastered}
                 onDeleteMistake={handleDeleteMistake}
@@ -974,6 +1113,7 @@ export default function App() {
               <PrintDocsView
                 state={state}
                 stats={stats}
+                activeLang={activeLang}
                 initialTemplateId={printTemplateId}
                 onAddPrintableDoc={handleAddPrintableDoc}
                 onUpdatePrintableDoc={handleUpdatePrintableDoc}

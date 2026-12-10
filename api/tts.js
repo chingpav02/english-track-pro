@@ -2,6 +2,8 @@ export default async function handler(req, res) {
   try {
     const rawText = typeof req.query?.text === 'string' ? req.query.text : '';
     const slow = req.query?.slow === '1' || req.query?.slow === 'true';
+    const rawLang = typeof req.query?.lang === 'string' ? req.query.lang : 'en';
+    const tl = rawLang.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
     const text = rawText.trim().slice(0, 200);
 
     if (!text) {
@@ -12,8 +14,8 @@ export default async function handler(req, res) {
     const speed = slow ? '0.24' : '1';
     const encoded = encodeURIComponent(text);
     const urls = [
-      `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=en&ttsspeed=${speed}&q=${encoded}`,
-      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=en&ttsspeed=${speed}&q=${encoded}`
+      `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=${tl}&ttsspeed=${speed}&q=${encoded}`,
+      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&ttsspeed=${speed}&q=${encoded}`
     ];
 
     let buffer = null;
