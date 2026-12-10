@@ -21,7 +21,8 @@ import {
   Save,
   Volume2,
   Cloud,
-  LayoutGrid
+  LayoutGrid,
+  ArrowLeft
 } from 'lucide-react';
 import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
 import {
@@ -830,9 +831,14 @@ export default function App() {
   };
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
+  const hasLiveTimer = studySession.running || elapsedSec > 0;
+  const isSecondaryPage = MORE_TAB_IDS.includes(activeTab);
 
   return (
-    <div className="min-h-screen flex bg-[#F5F7FB] text-slate-900">
+    <div
+      className="min-h-screen flex bg-[#F5F7FB] text-slate-900"
+      style={{ '--app-timer-h': hasLiveTimer ? '40px' : '0px' }}
+    >
       {/* Desktop Sidebar (hidden on print) */}
       <aside className="no-print hidden lg:flex lg:flex-col lg:w-68 bg-white border-r border-slate-200/90 fixed inset-y-0 left-0 z-30">
         {/* Brand */}
@@ -1100,21 +1106,32 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-68 min-w-0 flex flex-col">
         {/* Top Bar — Ultra-clean on Mobile, Full controls on Desktop (hidden on print) */}
-        <header className="no-print sticky top-0 z-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-2.5 lg:py-3.5">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-2.5">
-            {/* Left: Brand Icon on Mobile + Clean Page Title */}
+        <header className="no-print sticky top-0 z-20 h-14 lg:h-16 flex items-center bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-3.5 sm:px-6">
+          <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-2.5">
+            {/* Left: Crisp Back Button on secondary mobile pages, Brand Icon on main tabs */}
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                onClick={() => setActiveTab('dashboard')}
-                className={`lg:hidden w-8 h-8 rounded-xl text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer ${
-                  activeLang === 'zh'
-                    ? 'bg-gradient-to-br from-red-600 to-rose-600'
-                    : 'bg-gradient-to-br from-blue-600 to-indigo-600'
-                }`}
-                aria-label="ទំព័រដើម"
-              >
-                <BookOpenCheck className="w-4 h-4" />
-              </button>
+              {isSecondaryPage ? (
+                <button
+                  onClick={() => setActiveTab('dashboard')}
+                  className="lg:hidden px-2.5 h-8 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1 shrink-0 shadow-xs active:scale-95 transition cursor-pointer"
+                  aria-label="ត្រឡប់ទៅទំព័រដើម"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>ត្រឡប់</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => setActiveTab('dashboard')}
+                  className={`lg:hidden w-8 h-8 rounded-xl text-white flex items-center justify-center shrink-0 shadow-xs cursor-pointer ${
+                    activeLang === 'zh'
+                      ? 'bg-gradient-to-br from-red-600 to-rose-600'
+                      : 'bg-gradient-to-br from-blue-600 to-indigo-600'
+                  }`}
+                  aria-label="ទំព័រដើម"
+                >
+                  <BookOpenCheck className="w-4 h-4" />
+                </button>
+              )}
               <div className="min-w-0">
                 <h1 className="text-[15px] sm:text-lg font-extrabold text-slate-900 leading-tight truncate">
                   {activeTab === 'learn'
@@ -1258,9 +1275,9 @@ export default function App() {
         </header>
 
         {/* Sleek Dedicated Live Study Timer Strip (Never crowds mobile header!) */}
-        {(studySession.running || elapsedSec > 0) && (
-          <div className="no-print sticky top-[53px] lg:top-[65px] z-20 bg-slate-900 text-white px-4 sm:px-6 py-2 shadow-sm">
-            <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+        {hasLiveTimer && (
+          <div className="no-print sticky top-14 lg:top-16 z-20 h-10 flex items-center bg-slate-900 text-white px-4 sm:px-6 shadow-sm">
+            <div className="w-full max-w-7xl mx-auto flex items-center justify-between gap-3">
               <button
                 onClick={() => setActiveTab('attendance')}
                 className="flex items-center gap-2 text-xs cursor-pointer"

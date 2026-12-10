@@ -372,30 +372,32 @@ export default function ChineseLearnView({
 
     return (
       <div className="max-w-4xl mx-auto space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Sticky Top Back & Pinyin Bar — Always visible while scrolling long HSK lessons */}
+        <div className="sticky-subbar bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2">
           <button
             onClick={() => {
               setActiveLessonId(null);
               setMiniAnswers({});
             }}
-            className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs active:scale-95 transition shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" /> ត្រឡប់ទៅបញ្ជីមេរៀនចិន
+            <ArrowLeft className="w-4 h-4" />
+            <span>ត្រឡប់ក្រោយ</span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               onClick={() => setShowPinyin((v) => !v)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border flex items-center gap-1 cursor-pointer ${
                 showPinyin
                   ? 'bg-red-50 text-red-700 border-red-200'
                   : 'bg-slate-900 text-white border-slate-900'
               }`}
             >
               {showPinyin ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              {showPinyin ? 'កំពុងបង្ហាញ Pinyin' : 'លាក់ Pinyin (អានអក្សរចិនសុទ្ធ)'}
+              <span>{showPinyin ? 'Pinyin' : 'អក្សរសុទ្ធ'}</span>
             </button>
-            <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-red-600 text-white">
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-red-600 text-white">
               {activeLesson.level}
             </span>
           </div>

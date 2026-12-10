@@ -396,31 +396,36 @@ export default function LearnView({
 
     return (
       <div className="max-w-4xl mx-auto space-y-5">
-        {/* Top Navigation Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Sticky Top Back Bar — Always visible while scrolling long lessons */}
+        <div className="sticky-subbar bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 px-3 py-2.5 shadow-sm flex items-center justify-between gap-2">
           <button
             onClick={() => {
               setActiveLessonId(null);
               setMiniAnswers({});
             }}
-            className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs active:scale-95 transition shrink-0 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" /> ត្រឡប់ទៅបញ្ជីមេរៀន
+            <ArrowLeft className="w-4 h-4" />
+            <span>ត្រឡប់ក្រោយ</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              កម្រិត {activeLesson.level}
+          <div className="min-w-0 flex-1 hidden sm:block px-1">
+            <div className="text-xs font-extrabold text-slate-800 truncate">{activeLesson.title}</div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[11px] font-extrabold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+              {activeLesson.level}
             </span>
             <span
-              className="text-xs font-bold px-3 py-1 rounded-full"
+              className="hidden sm:inline-block text-[11px] font-bold px-2.5 py-1 rounded-full"
               style={{ backgroundColor: skillMeta.bg, color: skillMeta.color }}
             >
               {skillMeta.label}
             </span>
             {isCompleted && (
-              <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" /> បានរៀនចប់
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> ចប់
               </span>
             )}
           </div>

@@ -4,6 +4,14 @@
   :root {
     --font-sans: "Plus Jakarta Sans", "Kantumruy Pro", system-ui, -apple-system, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    --app-header-h: 56px;
+    --app-timer-h: 0px;
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --app-header-h: 64px;
+    }
   }
 
   html {
@@ -15,13 +23,20 @@
     background-color: #f5f7fb;
     color: #0f172a;
     line-height: 1.65;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   .font-mono-num {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Sticky sub-header (Back / Exit bar) pinned cleanly right below App header & live timer */
+.sticky-subbar {
+  position: sticky;
+  top: calc(var(--app-header-h) + var(--app-timer-h) + 8px);
+  z-index: 15;
 }
 
 /* Native-like mobile utilities */

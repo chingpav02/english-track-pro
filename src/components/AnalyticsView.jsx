@@ -169,8 +169,8 @@ export default function AnalyticsView({ state, stats, onNavigate }) {
 
   return (
     <div className="space-y-5">
-      {/* Clean Filter Pill Bar — lets phone users focus on 1 chart group at a time! */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-2 shadow-xs">
+      {/* Sticky Filter Pill Bar — stays visible at the top while scrolling charts */}
+      <div className="sticky-subbar bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 p-2 shadow-sm">
         <div className="grid grid-cols-4 gap-1">
           {[
             { id: 'all', label: 'ទាំងអស់' },
