@@ -19,10 +19,21 @@ import {
   Play,
   Pause,
   Save,
-  Volume2
+  Volume2,
+  Cloud
 } from 'lucide-react';
 import { createInitialState, formatDateISO, DAY_LABELS_KM } from './data/defaultData';
-import { computeUserStats, getScheduleForDate, parseTimeToMinutes, playChime, speakEnglish, speakChinese } from './utils/analytics';
+import {
+  computeUserStats,
+  getScheduleForDate,
+  parseTimeToMinutes,
+  playChime,
+  speakEnglish,
+  speakChinese,
+  stopSpeaking,
+  subscribeAudioStatus
+} from './utils/analytics';
+import { decodeSyncToken, mergeAppStates } from './utils/sync';
 import DashboardView from './components/DashboardView';
 import LearnView from './components/LearnView';
 import ChineseLearnView from './components/ChineseLearnView';
@@ -31,10 +42,13 @@ import ExamsView from './components/ExamsView';
 import RankingGoalsView from './components/RankingGoalsView';
 import PrintDocsView from './components/PrintDocsView';
 import SettingsView from './components/SettingsView';
+import SyncModal from './components/SyncModal';
 
 const STORAGE_KEY = 'englishtrack_pro_v1';
 const SESSION_STORAGE_KEY = 'englishtrack_session_v1';
 const LANG_STORAGE_KEY = 'englishtrack_lang_v1';
+const TAB_STORAGE_KEY = 'englishtrack_tab_v1';
+const SYNC_CODE_STORAGE_KEY = 'englishtrack_synccode_v1';
 
 const NAV_ITEMS = [
   { id: 'dashboard', label: 'ផ្ទាំងវិភាគ', sub: 'Analytics', icon: LayoutDashboard },
@@ -60,7 +74,15 @@ export default function App() {
     return createInitialState();
   });
 
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const saved = localStorage.getItem(TAB_STORAGE_KEY);
+      if (saved && NAV_ITEMS.some((n) => n.id === saved)) return saved;
+    } catch {
+      // ignore
+    }
+    return 'dashboard';
+  });
   const [activeLang, setActiveLang] = useState(() => {
     try {
       return localStorage.getItem(LANG_STORAGE_KEY) === 'zh' ? 'zh' : 'en';
@@ -69,6 +91,21 @@ export default function App() {
     }
   });
   const [printTemplateId, setPrintTemplateId] = useState(null);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [resumeTarget, setResumeTarget] = useState(null);
+  const [audioStatus, setAudioStatus] = useState({ playing: false, text: '' });
+  const [syncCode, setSyncCode] = useState(() => {
+    try {
+      return localStorage.getItem(SYNC_CODE_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [cloudStatus, setCloudStatus] = useState({
+    configured: false,
+    syncing: false,
+    lastSyncedAt: null
+  });
 
   useEffect(() => {
     try {
@@ -77,6 +114,18 @@ export default function App() {
       // ignore
     }
   }, [activeLang]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TAB_STORAGE_KEY, activeTab);
+    } catch {
+      // ignore
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    return subscribeAudioStatus(setAudioStatus);
+  }, []);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [alarmBanner, setAlarmBanner] = useState(null);
   const [autoAbsentNotice, setAutoAbsentNotice] = useState([]);
@@ -110,14 +159,177 @@ export default function App() {
   };
   const [nowClock, setNowClock] = useState(() => new Date());
 
-  // Persist state to localStorage
+  // Persist state to localStorage (with updatedAt timestamp)
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, updatedAt: state.updatedAt || Date.now() }));
     } catch {
       // ignore quota error
     }
   }, [state]);
+
+  // Auto-import #sync=... URL hash when opened from QR Code or Telegram Sync Link!
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#sync=')) return;
+    (async () => {
+      const incoming = await decodeSyncToken(hash);
+      if (incoming) {
+        setState((prev) => mergeAppStates(prev, incoming));
+        if (incoming.lastStudy?.lang) setActiveLang(incoming.lastStudy.lang);
+        playChime('success');
+        setToastMsg('✓ បាន Sync ទិន្នន័យពីឧបករណ៍ផ្សេងជោគជ័យ! មេរៀន និងវត្តមានទាំងអស់ត្រូវបានរក្សាទុក។');
+        setTimeout(() => setToastMsg(null), 5000);
+        try {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch {
+          // ignore
+        }
+      }
+    })();
+  }, []);
+
+  // Check if Vercel Cloud Sync (/api/sync) is configured + auto-pull if syncCode exists
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const probeCode = syncCode || 'probe';
+        const resp = await fetch(`/api/sync?code=${encodeURIComponent(probeCode)}`);
+        if (!resp.ok || cancelled) return;
+        const json = await resp.json();
+        if (cancelled) return;
+        if (json.configured) {
+          setCloudStatus((prev) => ({ ...prev, configured: true }));
+          if (syncCode && json.found && json.data?.state) {
+            setState((prev) => mergeAppStates(prev, json.data.state));
+            setCloudStatus({ configured: true, syncing: false, lastSyncedAt: Date.now() });
+          }
+        }
+      } catch {
+        // local dev or offline
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [syncCode]);
+
+  // Debounced auto-push to Cloud whenever state changes (when Cloud Sync is connected)
+  useEffect(() => {
+    if (!cloudStatus.configured || !syncCode || syncCode.length < 4) return;
+    const id = setTimeout(async () => {
+      try {
+        setCloudStatus((prev) => ({ ...prev, syncing: true }));
+        const resp = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: syncCode, state, updatedAt: Date.now() })
+        });
+        if (resp.ok) {
+          setCloudStatus((prev) => ({ ...prev, syncing: false, lastSyncedAt: Date.now() }));
+        } else {
+          setCloudStatus((prev) => ({ ...prev, syncing: false }));
+        }
+      } catch {
+        setCloudStatus((prev) => ({ ...prev, syncing: false }));
+      }
+    }, 3000);
+    return () => clearTimeout(id);
+  }, [state, cloudStatus.configured, syncCode]);
+
+  const handleSaveSyncCode = (code) => {
+    const clean = String(code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    setSyncCode(clean);
+    try {
+      localStorage.setItem(SYNC_CODE_STORAGE_KEY, clean);
+    } catch {
+      // ignore
+    }
+    showToast(clean ? `✓ បានរក្សាទុកកូដ Sync៖ ${clean}` : 'បានដកកូដ Sync ចេញ');
+  };
+
+  const handleCloudPushNow = async () => {
+    if (!syncCode || syncCode.length < 4) return;
+    try {
+      setCloudStatus((prev) => ({ ...prev, syncing: true }));
+      const resp = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: syncCode, state, updatedAt: Date.now() })
+      });
+      if (resp.ok) {
+        setCloudStatus((prev) => ({ ...prev, syncing: false, lastSyncedAt: Date.now() }));
+        playChime('success');
+        showToast('✓ បានរុញទិន្នន័យឡើង Cloud ជោគជ័យ!');
+      } else {
+        setCloudStatus((prev) => ({ ...prev, syncing: false }));
+      }
+    } catch {
+      setCloudStatus((prev) => ({ ...prev, syncing: false }));
+    }
+  };
+
+  const handleCloudPullNow = async () => {
+    if (!syncCode || syncCode.length < 4) return;
+    try {
+      setCloudStatus((prev) => ({ ...prev, syncing: true }));
+      const resp = await fetch(`/api/sync?code=${encodeURIComponent(syncCode)}`);
+      if (resp.ok) {
+        const json = await resp.json();
+        if (json.found && json.data?.state) {
+          setState((prev) => mergeAppStates(prev, json.data.state));
+          playChime('success');
+          showToast('✓ បានទាញ & បូកទិន្នន័យពី Cloud ជោគជ័យ!');
+        } else {
+          showToast('មិនទាន់មានទិន្នន័យលើ Cloud សម្រាប់កូដនេះទេ — ចុច «រុញឡើង Cloud» មុន!');
+        }
+        setCloudStatus((prev) => ({ ...prev, syncing: false, lastSyncedAt: Date.now() }));
+      } else {
+        setCloudStatus((prev) => ({ ...prev, syncing: false }));
+      }
+    } catch {
+      setCloudStatus((prev) => ({ ...prev, syncing: false }));
+    }
+  };
+
+  const handleMergeIncomingState = (incoming) => {
+    setState((prev) => mergeAppStates(prev, incoming));
+    if (incoming?.lastStudy?.lang) setActiveLang(incoming.lastStudy.lang);
+  };
+
+  const handleTrackLastStudy = (info) => {
+    setState((prev) => {
+      const curr = prev.lastStudy;
+      if (
+        curr &&
+        curr.lang === info.lang &&
+        curr.tab === info.tab &&
+        curr.subTab === info.subTab &&
+        curr.lessonId === info.lessonId
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        updatedAt: Date.now(),
+        lastStudy: { ...info, updatedAt: Date.now() }
+      };
+    });
+  };
+
+  const handleResumeLastStudy = (lastStudy) => {
+    if (!lastStudy) return;
+    if (lastStudy.lang) setActiveLang(lastStudy.lang);
+    setActiveTab(lastStudy.tab || 'learn');
+    setResumeTarget({
+      lang: lastStudy.lang || 'en',
+      subTab: lastStudy.subTab || 'lessons',
+      lessonId: lastStudy.lessonId || null,
+      nonce: Date.now()
+    });
+  };
 
   // Persist studySession to localStorage
   useEffect(() => {
@@ -884,20 +1096,42 @@ export default function App() {
                 </div>
               )}
 
-              {/* Quick Sound Test Button (tests English or Chinese depending on active language!) */}
+              {/* Cross-Device Sync Button (Computer <-> Phone!) */}
               <button
-                onClick={() =>
-                  activeLang === 'zh'
-                    ? speakChinese('你好！你的中文声音非常清楚。加油！', 0.92)
-                    : speakEnglish('Hello! Your English audio is working clearly.', 0.95)
-                }
+                onClick={() => setSyncModalOpen(true)}
+                title="Sync ទិន្នន័យ កុំព្យូទ័រ ⇄ ទូរសព្ទ"
+                className={`px-2.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  cloudStatus.configured && syncCode
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <Cloud className="w-4 h-4" />
+                <span className="hidden sm:inline">Sync</span>
+              </button>
+
+              {/* Quick Sound Test / Live Playing Indicator Button */}
+              <button
+                onClick={() => {
+                  if (audioStatus.playing) {
+                    stopSpeaking();
+                  } else if (activeLang === 'zh') {
+                    speakChinese('你好！你的中文声音非常清楚。加油！', 0.92);
+                  } else {
+                    speakEnglish('Hello! Your English audio is working clearly.', 0.95);
+                  }
+                }}
                 title={
-                  activeLang === 'zh'
+                  audioStatus.playing
+                    ? 'កំពុងចាក់សំឡេង (ចុចដើម្បីឈប់)'
+                    : activeLang === 'zh'
                     ? 'សាកល្បងសំឡេងភាសាចិន (Test Chinese Audio)'
                     : 'សាកល្បងសំឡេងអង់គ្លេស (Test Audio)'
                 }
-                className={`p-2 rounded-xl border transition cursor-pointer ${
-                  activeLang === 'zh'
+                className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1 ${
+                  audioStatus.playing
+                    ? 'bg-emerald-600 border-emerald-600 text-white animate-pulse'
+                    : activeLang === 'zh'
                     ? 'bg-red-50 border-red-200 text-red-600 hover:bg-red-100'
                     : 'bg-blue-50 border-blue-200 text-blue-600 hover:bg-blue-100'
                 }`}
@@ -1038,11 +1272,19 @@ export default function App() {
             )}
 
             {activeTab === 'dashboard' && (
-              <DashboardView state={state} stats={stats} onNavigate={setActiveTab} />
+              <DashboardView
+                state={state}
+                stats={stats}
+                onNavigate={setActiveTab}
+                onResumeLastStudy={handleResumeLastStudy}
+                onOpenSync={() => setSyncModalOpen(true)}
+              />
             )}
             {activeTab === 'learn' && activeLang === 'en' && (
               <LearnView
                 state={state}
+                resumeTarget={resumeTarget}
+                onTrackLastStudy={handleTrackLastStudy}
                 onCompleteLesson={handleCompleteLesson}
                 onToggleFlashcardMastered={handleToggleFlashcardMastered}
                 onRateSrsCard={handleRateSrsCard}
@@ -1059,6 +1301,8 @@ export default function App() {
             {activeTab === 'learn' && activeLang === 'zh' && (
               <ChineseLearnView
                 state={state}
+                resumeTarget={resumeTarget}
+                onTrackLastStudy={handleTrackLastStudy}
                 onCompleteLesson={handleCompleteLesson}
                 onToggleFlashcardMastered={handleToggleFlashcardMastered}
                 onRateSrsCard={handleRateSrsCard}
@@ -1133,6 +1377,19 @@ export default function App() {
           </div>
         </main>
       </div>
+
+      {/* Cross-Device Sync Modal (QR / Link + Auto Cloud Sync) */}
+      <SyncModal
+        isOpen={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        state={state}
+        syncCode={syncCode}
+        cloudStatus={cloudStatus}
+        onSaveSyncCode={handleSaveSyncCode}
+        onCloudPush={handleCloudPushNow}
+        onCloudPull={handleCloudPullNow}
+        onMergeIncomingState={handleMergeIncomingState}
+      />
     </div>
   );
 }

@@ -13,7 +13,9 @@ import {
   QrCode,
   Printer,
   CalendarCheck2,
-  BookOpen
+  BookOpen,
+  PlayCircle,
+  Cloud
 } from 'lucide-react';
 import { DAY_LABELS_KM, SKILL_META, formatDateISO } from '../data/defaultData';
 import { getScheduleForDate } from '../utils/analytics';
@@ -173,7 +175,7 @@ function ExamTrendChart({ examHistory }) {
   );
 }
 
-export default function DashboardView({ state, stats, onNavigate }) {
+export default function DashboardView({ state, stats, onNavigate, onResumeLastStudy, onOpenSync }) {
   const todayIso = formatDateISO(new Date());
   const todayRec = state.attendance[todayIso];
   const todaySlot = getScheduleForDate(state.schedule, new Date());
@@ -193,9 +195,61 @@ export default function DashboardView({ state, stats, onNavigate }) {
   }, [state.goals]);
 
   const unmasteredMistakes = state.mistakeBank.filter((m) => !m.mastered).length;
+  const lastStudy = state.lastStudy;
 
   return (
     <div className="space-y-6">
+      {/* Continue Where You Left Off Card (Synced across Computer & Phone!) */}
+      {lastStudy && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-start gap-3">
+            <div
+              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                lastStudy.lang === 'zh' ? 'bg-red-50 text-red-600' : 'bg-blue-50 text-blue-600'
+              }`}
+            >
+              <PlayCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-bold text-slate-500">បន្តរៀនពីកន្លែងចុងក្រោយ</span>
+                <span
+                  className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                    lastStudy.lang === 'zh'
+                      ? 'bg-red-50 text-red-700 border border-red-200'
+                      : 'bg-blue-50 text-blue-700 border border-blue-200'
+                  }`}
+                >
+                  {lastStudy.lang === 'zh' ? '中文 ភាសាចិន' : 'EN អង់គ្លេស'}
+                </span>
+              </div>
+              <div className="text-sm sm:text-base font-extrabold text-slate-900 mt-0.5">
+                {lastStudy.title}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => onOpenSync && onOpenSync()}
+              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <Cloud className="w-3.5 h-3.5 text-blue-600" /> Sync ទូរសព្ទ
+            </button>
+            <button
+              onClick={() => onResumeLastStudy && onResumeLastStudy(lastStudy)}
+              className={`px-4 py-2 rounded-xl text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer ${
+                lastStudy.lang === 'zh'
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-blue-600 hover:bg-blue-700'
+              }`}
+            >
+              បន្តរៀនភ្លាម <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Action Alert Banner if not checked in yet today */}
       {todaySlot.enabled && !todayRec && (
         <div className="rounded-2xl bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 p-5 text-white shadow-lg shadow-blue-600/15 flex flex-col md:flex-row md:items-center md:justify-between gap-4">

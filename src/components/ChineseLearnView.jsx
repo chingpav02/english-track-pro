@@ -62,6 +62,8 @@ function deterministicShuffle(arr, seedStr) {
 
 export default function ChineseLearnView({
   state,
+  resumeTarget,
+  onTrackLastStudy,
   onCompleteLesson,
   onToggleFlashcardMastered,
   onRateSrsCard,
@@ -80,6 +82,38 @@ export default function ChineseLearnView({
   const [activeLessonId, setActiveLessonId] = useState(null);
   const [miniAnswers, setMiniAnswers] = useState({});
   const [sentPrintMap, setSentPrintMap] = useState({});
+
+  useEffect(() => {
+    if (!resumeTarget || resumeTarget.lang !== 'zh') return;
+    if (resumeTarget.subTab) setSubTab(resumeTarget.subTab);
+    if (resumeTarget.lessonId) {
+      setActiveLessonId(resumeTarget.lessonId);
+      setMiniAnswers({});
+    }
+  }, [resumeTarget]);
+
+  useEffect(() => {
+    if (!onTrackLastStudy) return;
+    const lessonObj = CHINESE_LESSONS.find((l) => l.id === activeLessonId);
+    const tabLabels = {
+      lessons: 'មេរៀនភាសាចិន HSK 1–3',
+      tones: 'សូរសំឡេងចិនទាំង ៤ (Tones)',
+      initials: 'ព្យញ្ជនៈចិន ២៣ តួ (声母)',
+      finals: 'ស្រៈចិន ២៤ តួ (韵母)',
+      strokes: 'ក្បួនគូសអក្សរចិន & Radicals',
+      phrases: 'ឃ្លានិយាយចិនប្រចាំថ្ងៃ (60)',
+      srs: 'Flashcards SRS ភាសាចិន',
+      builder: 'តម្រៀបប្រយោគភាសាចិន'
+    };
+    onTrackLastStudy({
+      lang: 'zh',
+      tab: 'learn',
+      subTab,
+      lessonId: activeLessonId,
+      title: lessonObj ? `${lessonObj.title} (${lessonObj.level})` : tabLabels[subTab] || 'បន្ទប់រៀនភាសាចិន'
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, activeLessonId]);
 
   // Daily Phrases state
   const [phraseCat, setPhraseCat] = useState('ALL');

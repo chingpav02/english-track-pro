@@ -284,9 +284,66 @@ export function getGradeBadge(score) {
 
 let sharedAudioCtx = null;
 let sharedAudioEl = null;
+let activeBufferSource = null;
 let currentSpeakRunId = 0;
 let cachedVoices = [];
 let activeUtteranceRef = null;
+const mp3ArrayBufferCache = new Map();
+const audioStatusListeners = new Set();
+
+function notifyAudioStatus(status) {
+  audioStatusListeners.forEach((fn) => {
+    try {
+      fn(status);
+    } catch {
+      // ignore
+    }
+  });
+}
+
+export function subscribeAudioStatus(listener) {
+  audioStatusListeners.add(listener);
+  return () => audioStatusListeners.delete(listener);
+}
+
+function ensureAudioContext() {
+  if (typeof window === 'undefined') return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+// Unlock iOS Safari / Android Chrome AudioContext on the very first tap anywhere!
+if (typeof window !== 'undefined') {
+  const unlockMobileAudio = () => {
+    try {
+      const ctx = ensureAudioContext();
+      if (ctx) {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+      }
+      if (!sharedAudioEl) {
+        sharedAudioEl = new Audio();
+        sharedAudioEl.preload = 'auto';
+        sharedAudioEl.setAttribute('playsinline', 'true');
+      }
+    } catch {
+      // ignore
+    }
+  };
+  window.addEventListener('touchstart', unlockMobileAudio, { passive: true, once: true });
+  window.addEventListener('pointerdown', unlockMobileAudio, { passive: true, once: true });
+  window.addEventListener('click', unlockMobileAudio, { passive: true, once: true });
+}
 
 if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   const loadVoices = () => {
@@ -315,7 +372,7 @@ function splitTextIntoChunks(text, maxLen = 175) {
   if (cleaned.length <= maxLen) return [cleaned];
 
   const chunks = [];
-  const sentences = cleaned.match(/[^.!?;]+[.!?;]*\s*/g) || [cleaned];
+  const sentences = cleaned.match(/[^.!?;。！？；]+[.!?;。！？；]*\s*/g) || [cleaned];
   let current = '';
 
   for (const part of sentences) {
@@ -328,7 +385,6 @@ function splitTextIntoChunks(text, maxLen = 175) {
       if (piece.length <= maxLen) {
         current = piece;
       } else {
-        // Hard split very long clause by words
         const words = piece.split(' ');
         let sub = '';
         for (const w of words) {
@@ -370,7 +426,10 @@ function pickBestVoice(langCode = 'en-US') {
 }
 
 function speakWithWebSpeech(text, rate = 0.95, langCode = 'en-US') {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    notifyAudioStatus({ playing: false, text: '' });
+    return;
+  }
   try {
     const synth = window.speechSynthesis;
     if (synth.paused) synth.resume();
@@ -383,20 +442,33 @@ function speakWithWebSpeech(text, rate = 0.95, langCode = 'en-US') {
     utter.rate = Math.max(0.6, Math.min(1.2, rate));
     utter.volume = 1;
     activeUtteranceRef = utter;
+    notifyAudioStatus({ playing: true, text: text.slice(0, 48) });
     utter.onend = () => {
       if (activeUtteranceRef === utter) activeUtteranceRef = null;
+      notifyAudioStatus({ playing: false, text: '' });
     };
     utter.onerror = () => {
       if (activeUtteranceRef === utter) activeUtteranceRef = null;
+      notifyAudioStatus({ playing: false, text: '' });
     };
     synth.speak(utter);
   } catch {
-    // Ignore unsupported browser TTS
+    notifyAudioStatus({ playing: false, text: '' });
   }
 }
 
 export function stopSpeaking() {
   currentSpeakRunId++;
+  try {
+    if (activeBufferSource) {
+      activeBufferSource.onended = null;
+      activeBufferSource.stop();
+      activeBufferSource.disconnect();
+      activeBufferSource = null;
+    }
+  } catch {
+    // ignore
+  }
   try {
     if (sharedAudioEl) {
       sharedAudioEl.onended = null;
@@ -414,6 +486,52 @@ export function stopSpeaking() {
   } catch {
     // ignore
   }
+  notifyAudioStatus({ playing: false, text: '' });
+}
+
+async function fetchMp3Buffer(url) {
+  if (mp3ArrayBufferCache.has(url)) {
+    return mp3ArrayBufferCache.get(url).slice(0);
+  }
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('TTS HTTP error');
+  const ct = resp.headers.get('content-type') || '';
+  if (!ct.includes('audio')) throw new Error('Not audio response');
+  const ab = await resp.arrayBuffer();
+  if (ab.byteLength < 200) throw new Error('Empty audio');
+  // Keep cache bounded to 120 phrases
+  if (mp3ArrayBufferCache.size > 120) {
+    const firstKey = mp3ArrayBufferCache.keys().next().value;
+    mp3ArrayBufferCache.delete(firstKey);
+  }
+  mp3ArrayBufferCache.set(url, ab.slice(0));
+  return ab;
+}
+
+function playBlobOnHtmlAudio(ab, onDone, onFail) {
+  try {
+    const audio = getSharedAudio();
+    const blob = new Blob([ab], { type: 'audio/mpeg' });
+    const blobUrl = URL.createObjectURL(blob);
+    audio.onended = () => {
+      URL.revokeObjectURL(blobUrl);
+      onDone();
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(blobUrl);
+      onFail();
+    };
+    audio.src = blobUrl;
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        URL.revokeObjectURL(blobUrl);
+        onFail();
+      });
+    }
+  } catch {
+    onFail();
+  }
 }
 
 function playChunksQueue(chunks, rate = 0.95, langCode = 'en-US') {
@@ -422,28 +540,62 @@ function playChunksQueue(chunks, rate = 0.95, langCode = 'en-US') {
   const runId = ++currentSpeakRunId;
   const slowParam = rate < 0.85 ? '1' : '0';
   const apiLang = langCode.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
-  const audio = getSharedAudio();
 
-  const playNext = (idx) => {
-    if (runId !== currentSpeakRunId || idx >= chunks.length) return;
+  // Synchronously resume AudioContext right inside the user tap event (critical for iOS Safari!)
+  const ctx = ensureAudioContext();
+  notifyAudioStatus({ playing: true, text: chunks[0].slice(0, 48) });
+
+  const playNext = async (idx) => {
+    if (runId !== currentSpeakRunId) return;
+    if (idx >= chunks.length) {
+      notifyAudioStatus({ playing: false, text: '' });
+      return;
+    }
+
     const url = `/api/tts?lang=${apiLang}&text=${encodeURIComponent(chunks[idx])}&slow=${slowParam}`;
 
-    audio.onended = () => {
-      if (runId === currentSpeakRunId) playNext(idx + 1);
-    };
-    audio.onerror = () => {
+    try {
+      const ab = await fetchMp3Buffer(url);
+      if (runId !== currentSpeakRunId) return;
+
+      // Engine 1A: Web Audio API decodeAudioData (100% immune to iOS Range & WebView bugs!)
+      if (ctx) {
+        try {
+          if (ctx.state === 'suspended') await ctx.resume();
+          const decoded = await ctx.decodeAudioData(ab.slice(0));
+          if (runId !== currentSpeakRunId) return;
+          const src = ctx.createBufferSource();
+          src.buffer = decoded;
+          src.connect(ctx.destination);
+          activeBufferSource = src;
+          src.onended = () => {
+            if (activeBufferSource === src) activeBufferSource = null;
+            if (runId === currentSpeakRunId) playNext(idx + 1);
+          };
+          src.start(0);
+          return;
+        } catch {
+          // Fallback to Engine 1B: Local Blob URL on <audio>
+        }
+      }
+
+      // Engine 1B: Blob URL HTML5 Audio
+      playBlobOnHtmlAudio(
+        ab,
+        () => {
+          if (runId === currentSpeakRunId) playNext(idx + 1);
+        },
+        () => {
+          if (runId === currentSpeakRunId) {
+            speakWithWebSpeech(chunks.slice(idx).join(' '), rate, langCode);
+          }
+        }
+      );
+    } catch {
+      // Engine 2: Offline / Fallback Web Speech API
       if (runId === currentSpeakRunId) {
         speakWithWebSpeech(chunks.slice(idx).join(' '), rate, langCode);
       }
-    };
-    audio.src = url;
-    const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        if (runId === currentSpeakRunId) {
-          speakWithWebSpeech(chunks.slice(idx).join(' '), rate, langCode);
-        }
-      });
     }
   };
 
@@ -452,13 +604,8 @@ function playChunksQueue(chunks, rate = 0.95, langCode = 'en-US') {
 
 export function playChime(type = 'success') {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-    if (sharedAudioCtx.state === 'suspended') {
-      sharedAudioCtx.resume().catch(() => {});
-    }
-    const ctx = sharedAudioCtx;
+    const ctx = ensureAudioContext();
+    if (!ctx) return;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.connect(gain);

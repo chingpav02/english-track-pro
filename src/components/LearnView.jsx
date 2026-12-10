@@ -96,6 +96,8 @@ function checkBasicEnglishFeedback(text, targetWords = []) {
 
 export default function LearnView({
   state,
+  resumeTarget,
+  onTrackLastStudy,
   onCompleteLesson,
   onToggleFlashcardMastered,
   onRateSrsCard,
@@ -113,6 +115,42 @@ export default function LearnView({
   const [activeLessonId, setActiveLessonId] = useState(null);
   const [miniAnswers, setMiniAnswers] = useState({});
   const [sentToPrintMap, setSentToPrintMap] = useState({});
+
+  // Jump directly to resumed English lesson/subTab when user clicks "Continue Learning"
+  React.useEffect(() => {
+    if (!resumeTarget || resumeTarget.lang !== 'en') return;
+    if (resumeTarget.subTab) setSubTab(resumeTarget.subTab);
+    if (resumeTarget.lessonId) {
+      setActiveLessonId(resumeTarget.lessonId);
+      setMiniAnswers({});
+    }
+  }, [resumeTarget]);
+
+  // Remember where the user left off in English Studio
+  React.useEffect(() => {
+    if (!onTrackLastStudy) return;
+    const lessonObj = LESSONS_DATA.find((l) => l.id === activeLessonId);
+    const tabLabels = {
+      lessons: 'មេរៀនអង់គ្លេស A1–B1',
+      foundations: 'មូលដ្ឋានគ្រឹះអង់គ្លេស (Pronouns & Rules)',
+      tenses: 'ទាំង ១២ កាលអង់គ្លេស',
+      verbs: 'កិរិយាស័ព្ទ V1–V2–V3',
+      phrases: 'ឃ្លានិយាយអង់គ្លេសប្រចាំថ្ងៃ (108)',
+      shadowing: 'ហាត់ស្តាប់ & និយាយតាមអង់គ្លេស',
+      builder: 'តម្រៀបប្រយោគអង់គ្លេស',
+      reader: 'អានអត្ថបទអង់គ្លេស (Graded Reader)',
+      writing: 'ហាត់សរសេរប្រយោគអង់គ្លេស',
+      flashcards: 'Flashcards SRS អង់គ្លេស'
+    };
+    onTrackLastStudy({
+      lang: 'en',
+      tab: 'learn',
+      subTab,
+      lessonId: activeLessonId,
+      title: lessonObj ? `${lessonObj.title} (${lessonObj.level})` : tabLabels[subTab] || 'បន្ទប់រៀនអង់គ្លេស'
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subTab, activeLessonId]);
 
   // Flashcards SRS state
   const [cardIdx, setCardIdx] = useState(0);

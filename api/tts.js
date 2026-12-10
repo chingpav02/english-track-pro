@@ -45,10 +45,26 @@ export default async function handler(req, res) {
       return;
     }
 
+    const total = buffer.length;
     res.setHeader('Content-Type', 'audio/mpeg');
-    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
     res.setHeader('Access-Control-Allow-Origin', '*');
+
+    // Support HTTP Range requests (CRITICAL for iOS Safari <audio> playback!)
+    const rangeHeader = req.headers?.range;
+    if (rangeHeader && /^bytes=\d*-\d*$/.test(rangeHeader)) {
+      const [startStr, endStr] = rangeHeader.replace('bytes=', '').split('-');
+      const start = startStr ? Math.min(Number(startStr), total - 1) : 0;
+      const end = endStr ? Math.min(Number(endStr), total - 1) : total - 1;
+      const chunk = buffer.subarray(start, end + 1);
+      res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+      res.setHeader('Content-Length', String(chunk.length));
+      res.status(206).send(chunk);
+      return;
+    }
+
+    res.setHeader('Content-Length', String(total));
     res.status(200).send(buffer);
   } catch {
     res.status(500).json({ error: 'TTS proxy failed' });
