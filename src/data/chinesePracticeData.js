@@ -1,3 +1,5 @@
+import { ZH_ADVANCED_PUZZLES, CHINESE_ADVANCED_EXAMS } from './chineseAdvancedData';
+
 export const ZH_PHRASE_CATEGORIES = [
   { id: 'greetings', label: 'សួរសុខទុក្ខ & ជជែកលេង', zh: '打招呼', color: '#DC2626', bg: '#FEF2F2' },
   { id: 'clarity', label: 'ស្តាប់មិនទាន់ & រៀនសូត្រ', zh: '学习提问', color: '#7C3AED', bg: '#F5F3FF' },
@@ -177,7 +179,8 @@ export const ZH_SENTENCE_PUZZLES = [
     words: ['虽然', '很累，', '但是', '我还是', '坚持打卡。'],
     pinyin: 'Suīrán hěn lèi, dànshì wǒ háishi jiānchí dǎkǎ.',
     hint: '虽然…但是… (បើទោះបី…ប៉ុន្តែ…)'
-  }
+  },
+  ...ZH_ADVANCED_PUZZLES
 ];
 
 export const CHINESE_EXAMS = [
@@ -465,5 +468,6 @@ export const CHINESE_EXAMS = [
         example: '加油 (Jiāyóu) = ស៊ូៗឡើង!'
       }
     ]
-  }
+  },
+  ...CHINESE_ADVANCED_EXAMS
 ];

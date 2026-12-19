@@ -72,6 +72,7 @@ export default function PrintDocsView({
   const [inkSaver, setInkSaver] = useState(false);
   const [printPhraseCat, setPrintPhraseCat] = useState('ALL');
   const [printZhPhraseCat, setPrintZhPhraseCat] = useState('ALL');
+  const [printHskLevel, setPrintHskLevel] = useState('ALL');
 
   // Desk QR Code for Printable Schedule Sheet
   const [deskQrUrl, setDeskQrUrl] = useState('');
@@ -242,8 +243,8 @@ export default function PrintDocsView({
                 },
                 {
                   id: 'zh-hsk-vocab',
-                  title: 'សង្ខេបវេយ្យាករណ៍ & ពាក្យ HSK 1–3',
-                  desc: 'រូបមន្តស្នូលទាំង ៨ មេរៀន + វាក្យសព្ទ HSK សំខាន់ៗ',
+                  title: 'សង្ខេបវេយ្យាករណ៍ & ពាក្យ HSK 1–6',
+                  desc: `រូបមន្តស្នូលទាំង ${CHINESE_LESSONS.length} មេរៀន + វាក្យសព្ទ HSK 1–6`,
                   icon: Table2
                 },
                 {
@@ -365,6 +366,27 @@ export default function PrintDocsView({
               {ZH_PHRASE_CATEGORIES.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.label} ({ZH_DAILY_PHRASES.filter((p) => p.category === c.id).length} ឃ្លា)
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {/* HSK Level Picker for Chinese Grammar & Vocab Print Sheet */}
+        {selectedDocId === 'zh-hsk-vocab' && (
+          <div className="bg-white rounded-2xl border border-red-200 p-4 shadow-xs space-y-2">
+            <label className="block text-xs font-bold text-slate-800">
+              ជ្រើសកម្រិត HSK សម្រាប់ព្រីនលើក្រដាស A4៖
+            </label>
+            <select
+              value={printHskLevel}
+              onChange={(e) => setPrintHskLevel(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold bg-slate-50"
+            >
+              <option value="ALL">ទាំងអស់ HSK 1–6 ({CHINESE_LESSONS.length} មេរៀន)</option>
+              {['HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].map((lv) => (
+                <option key={lv} value={lv}>
+                  {lv} ({CHINESE_LESSONS.filter((l) => l.level === lv).length} មេរៀន)
                 </option>
               ))}
             </select>
@@ -576,7 +598,7 @@ export default function PrintDocsView({
                   : selectedDocId === 'zh-phrases'
                   ? 'ឃ្លានិយាយភាសាចិនប្រចាំថ្ងៃ (Everyday Spoken Mandarin)'
                   : selectedDocId === 'zh-hsk-vocab'
-                  ? 'សង្ខេបវេយ្យាករណ៍ & វាក្យសព្ទ HSK 1–3 (汉字 + Pinyin + ខ្មែរ)'
+                  ? `សង្ខេបវេយ្យាករណ៍ & វាក្យសព្ទ ${printHskLevel === 'ALL' ? 'HSK 1–6' : printHskLevel} (汉字 + Pinyin + ខ្មែរ)`
                   : selectedDocId === 'sys-phrases'
                   ? 'សន្លឹកឃ្លានិយាយអង់គ្លេសប្រចាំថ្ងៃ (Everyday Spoken Phrases)'
                   : selectedDocId === 'sys-grammar'
@@ -597,7 +619,7 @@ export default function PrintDocsView({
                   : selectedDocId === 'zh-phrases'
                   ? 'ហាត់និយាយ ៥ ឃ្លាចិនក្នុង ១ ថ្ងៃពេលនៅឆ្ងាយពីកុំព្យូទ័រ រួចធីកប្រអប់ ☐ ពេលចាំមាត់!'
                   : selectedDocId === 'zh-hsk-vocab'
-                  ? 'រូបមន្តប្រយោគស្នូល HSK 1 → HSK 3 និងតារាងពាក្យសំខាន់សម្រាប់រំឭកលើក្រដាស'
+                  ? `រូបមន្តប្រយោគស្នូល ${printHskLevel === 'ALL' ? 'HSK 1 → HSK 6' : printHskLevel} និងតារាងពាក្យសំខាន់សម្រាប់រំឭកលើក្រដាស`
                   : selectedDocId === 'sys-phrases'
                   ? 'ហាត់អានឮៗ ៥ ឃ្លាក្នុង ១ ថ្ងៃពេលនៅឆ្ងាយពីកុំព្យូទ័រ រួចធីកប្រអប់ ☐ ពេលចាំមាត់!'
                   : selectedDocId === 'sys-grammar'
@@ -845,70 +867,77 @@ export default function PrintDocsView({
             </div>
           )}
 
-          {/* CHINESE TEMPLATE C: HSK 1-3 GRAMMAR & CORE VOCABULARY */}
-          {selectedDocId === 'zh-hsk-vocab' && (
-            <div className="space-y-4 text-[11px]">
-              <div className="print-avoid-break">
-                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
-                  ១. រូបមន្តវេយ្យាករណ៍ស្នូល HSK 1 → HSK 3
-                </h3>
-                <table className="w-full border-collapse border border-slate-400">
-                  <thead>
-                    <tr className="bg-slate-100">
-                      <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">ប្រធានបទ</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">រូបមន្តគន្លឹះ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CHINESE_LESSONS.map((l) => (
-                      <tr key={l.id} className="print-avoid-break">
-                        <td className="border border-slate-400 py-1 px-2 font-bold whitespace-nowrap">{l.level}</td>
-                        <td className="border border-slate-400 py-1 px-2 font-semibold">{l.title}</td>
-                        <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-800 font-bold">
-                          {l.formula}
-                        </td>
+          {/* CHINESE TEMPLATE C: HSK 1-6 GRAMMAR & CORE VOCABULARY */}
+          {selectedDocId === 'zh-hsk-vocab' && (() => {
+            const hskLessonsToPrint =
+              printHskLevel === 'ALL'
+                ? CHINESE_LESSONS
+                : CHINESE_LESSONS.filter((l) => l.level === printHskLevel);
+            const hskLabel = printHskLevel === 'ALL' ? 'HSK 1 → HSK 6' : printHskLevel;
+            return (
+              <div className="space-y-4 text-[11px]">
+                <div className="print-avoid-break">
+                  <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                    ១. រូបមន្តវេយ្យាករណ៍ស្នូល {hskLabel}
+                  </h3>
+                  <table className="w-full border-collapse border border-slate-400">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">ប្រធានបទ</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">រូបមន្តគន្លឹះ</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
-                  ២. តារាងវាក្យសព្ទគន្លឹះ HSK 1–3 ({CHINESE_LESSONS.reduce((a, l) => a + l.vocab.length, 0)} ពាក្យ)
-                </h3>
-                <table className="w-full border-collapse border border-slate-400">
-                  <thead>
-                    <tr className="bg-slate-100">
-                      <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">អក្សរចិន (汉字)</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">Pinyin</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">ន័យខ្មែរ</th>
-                      <th className="border border-slate-400 py-1 px-2 text-left">ឧទាហរណ៍</th>
-                      <th className="border border-slate-400 py-1 px-1 text-center w-8">ចាំ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CHINESE_LESSONS.flatMap((l) =>
-                      l.vocab.map((v, i) => (
-                        <tr key={`${l.id}-${i}`} className="print-avoid-break">
+                    </thead>
+                    <tbody>
+                      {hskLessonsToPrint.map((l) => (
+                        <tr key={l.id} className="print-avoid-break">
                           <td className="border border-slate-400 py-1 px-2 font-bold whitespace-nowrap">{l.level}</td>
-                          <td className="border border-slate-400 py-1 px-2 font-extrabold text-sm">{v.hanzi}</td>
-                          <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-700 font-bold">
-                            {v.pinyin}
+                          <td className="border border-slate-400 py-1 px-2 font-semibold">{l.title}</td>
+                          <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-800 font-bold">
+                            {l.formula}
                           </td>
-                          <td className="border border-slate-400 py-1 px-2 font-semibold">{v.km}</td>
-                          <td className="border border-slate-400 py-1 px-2 text-slate-700">{v.example}</td>
-                          <td className="border border-slate-400 py-1 px-1 text-center">☐</td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                    ២. តារាងវាក្យសព្ទគន្លឹះ {hskLabel} ({hskLessonsToPrint.reduce((a, l) => a + l.vocab.length, 0)} ពាក្យ)
+                  </h3>
+                  <table className="w-full border-collapse border border-slate-400">
+                    <thead>
+                      <tr className="bg-slate-100">
+                        <th className="border border-slate-400 py-1 px-2 text-left">កម្រិត</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">អក្សរចិន (汉字)</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">Pinyin</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">ន័យខ្មែរ</th>
+                        <th className="border border-slate-400 py-1 px-2 text-left">ឧទាហរណ៍</th>
+                        <th className="border border-slate-400 py-1 px-1 text-center w-8">ចាំ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {hskLessonsToPrint.flatMap((l) =>
+                        l.vocab.map((v, i) => (
+                          <tr key={`${l.id}-${i}`} className="print-avoid-break">
+                            <td className="border border-slate-400 py-1 px-2 font-bold whitespace-nowrap">{l.level}</td>
+                            <td className="border border-slate-400 py-1 px-2 font-extrabold text-sm">{v.hanzi}</td>
+                            <td className="border border-slate-400 py-1 px-2 font-mono-num text-red-700 font-bold">
+                              {v.pinyin}
+                            </td>
+                            <td className="border border-slate-400 py-1 px-2 font-semibold">{v.km}</td>
+                            <td className="border border-slate-400 py-1 px-2 text-slate-700">{v.example}</td>
+                            <td className="border border-slate-400 py-1 px-1 text-center">☐</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* TEMPLATE 1B: EVERYDAY SPOKEN PHRASES A4 POCKET SHEET */}
           {selectedDocId === 'sys-phrases' && (

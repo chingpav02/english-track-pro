@@ -96,7 +96,7 @@ export default function ChineseLearnView({
     if (!onTrackLastStudy) return;
     const lessonObj = CHINESE_LESSONS.find((l) => l.id === activeLessonId);
     const tabLabels = {
-      lessons: 'មេរៀនភាសាចិន HSK 1–3',
+      lessons: 'មេរៀនភាសាចិន HSK 1–6',
       tones: 'សូរសំឡេងចិនទាំង ៤ (Tones)',
       initials: 'ព្យញ្ជនៈចិន ២៣ តួ (声母)',
       finals: 'ស្រៈចិន ២៤ តួ (韵母)',
@@ -677,7 +677,7 @@ export default function ChineseLearnView({
       defaultTab: 'srs',
       tabs: [
         { id: 'srs', label: `Flashcards SRS ចិន (${dueZhCards.length})` },
-        { id: 'builder', label: 'តម្រៀបប្រយោគចិន (12)' }
+        { id: 'builder', label: `តម្រៀបប្រយោគចិន (${ZH_SENTENCE_PUZZLES.length})` }
       ]
     }
   ];
@@ -722,7 +722,7 @@ export default function ChineseLearnView({
           </div>
 
           <div className="flex items-center justify-between lg:justify-end gap-2.5 px-3 py-2 rounded-xl bg-red-50/60 border border-red-100 shrink-0">
-            <span className="text-[11px] font-semibold text-red-800">HSK 1–3៖</span>
+            <span className="text-[11px] font-semibold text-red-800">HSK 1–6៖</span>
             <div className="w-20 h-2 rounded-full bg-red-100 overflow-hidden">
               <div
                 className="h-full rounded-full bg-red-600 transition-all duration-500"
@@ -947,21 +947,24 @@ export default function ChineseLearnView({
         </div>
       )}
 
-      {/* ===== 2. HSK 1-3 STRUCTURED LESSONS ===== */}
+      {/* ===== 2. HSK 1-6 STRUCTURED LESSONS ===== */}
       {subTab === 'lessons' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 max-w-full">
               {[
                 { id: 'ALL', label: `គ្រប់កម្រិត (${CHINESE_LESSONS.length})` },
-                { id: 'HSK 1', label: 'HSK 1 — មូលដ្ឋាន' },
-                { id: 'HSK 2', label: 'HSK 2 — ប្រចាំថ្ងៃ' },
-                { id: 'HSK 3', label: 'HSK 3 — តាមទាន់មិត្ត' }
+                { id: 'HSK 1', label: 'HSK 1' },
+                { id: 'HSK 2', label: 'HSK 2' },
+                { id: 'HSK 3', label: 'HSK 3' },
+                { id: 'HSK 4', label: 'HSK 4' },
+                { id: 'HSK 5', label: 'HSK 5' },
+                { id: 'HSK 6', label: 'HSK 6' }
               ].map((lv) => (
                 <button
                   key={lv.id}
                   onClick={() => setLevelFilter(lv.id)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
                     levelFilter === lv.id
                       ? 'bg-slate-900 text-white border-slate-900'
                       : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
@@ -973,9 +976,9 @@ export default function ChineseLearnView({
             </div>
             <button
               onClick={() => onOpenPrintTemplate('zh-hsk-vocab')}
-              className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
-              <Printer className="w-3.5 h-3.5" /> ព្រីនពាក្យ HSK 1–3 (A4)
+              <Printer className="w-3.5 h-3.5" /> ព្រីនពាក្យ HSK 1–6 (A4)
             </button>
           </div>
 
@@ -1478,19 +1481,19 @@ export default function ChineseLearnView({
         </div>
       )}
 
-      {/* ===== 4B. CHINESE SENTENCE BUILDER (12) ===== */}
+      {/* ===== 4B. CHINESE SENTENCE BUILDER (HSK 1-6) ===== */}
       {subTab === 'builder' && activePuzzle && (
         <div className="max-w-3xl mx-auto space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1.5">
-              {['ALL', 'HSK 1', 'HSK 2', 'HSK 3'].map((lv) => (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 max-w-full">
+              {['ALL', 'HSK 1', 'HSK 2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6'].map((lv) => (
                 <button
                   key={lv}
                   onClick={() => {
                     setPzLevel(lv);
                     setPzIdx(0);
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap shrink-0 cursor-pointer ${
                     pzLevel === lv ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
                   }`}
                 >

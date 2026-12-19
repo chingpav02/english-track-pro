@@ -1,3 +1,5 @@
+import { CHINESE_ADVANCED_LESSONS } from './chineseAdvancedData';
+
 export const CHINESE_TONES = [
   {
     id: 'tone-1',
@@ -538,5 +540,6 @@ export const CHINESE_LESSONS = [
         tip: '打印 (dǎyìn) = បោះពុម្ព (Print)។'
       }
     ]
-  }
+  },
+  ...CHINESE_ADVANCED_LESSONS
 ];
