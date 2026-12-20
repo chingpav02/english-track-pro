@@ -35,9 +35,15 @@ import { PHRASE_CATEGORIES, DAILY_SPOKEN_PHRASES } from '../data/dailyPhrasesDat
 import {
   CHINESE_TONES,
   PINYIN_INITIALS,
-  PINYIN_FINALS,
   CHINESE_LESSONS
 } from '../data/chineseCoreData';
+import {
+  PINYIN_ALL_FINALS,
+  WHOLE_SYLLABLES,
+  TONE_SANDHI_RULES,
+  TONE_PAIR_MATRIX,
+  PINYIN_SPELLING_RULES
+} from '../data/pinyinMasterData';
 import { ZH_PHRASE_CATEGORIES, ZH_DAILY_PHRASES } from '../data/chinesePracticeData';
 import { speakEnglish, playChime } from '../utils/analytics';
 
@@ -231,8 +237,8 @@ export default function PrintDocsView({
             ? [
                 {
                   id: 'zh-pinyin',
-                  title: 'តារាងភីនអ៊ីនពេញលេញ (23 ព្យញ្ជនៈ + 24 ស្រៈ + 4 សំឡេង)',
-                  desc: 'មានគន្លឹះអានជាខ្មែរ & អក្សរគំរូ ព្រីនទុកមើលខាងក្រៅ',
+                  title: 'តារាងភីនអ៊ីនពេញលេញ (23 + 36 + 16 + ច្បាប់ប្ដូរសំឡេង)',
+                  desc: '4 សំឡេង, 23 ព្យញ្ជនៈ, 36 ស្រៈ, 16 ព្យាង្គរួម, Tone Sandhi & ក្បួនសរសេរ',
                   icon: BookOpen
                 },
                 {
@@ -594,7 +600,7 @@ export default function PrintDocsView({
                 {selectedDocId === 'sys-schedule-qr'
                   ? 'កាលវិភាគរៀន & បណ្ណស្គេន QR បិទលើតុ'
                   : selectedDocId === 'zh-pinyin'
-                  ? 'តារាងភីនអ៊ីនភាសាចិនពេញលេញ (23 ព្យញ្ជនៈ + 24 ស្រៈ + 4 សំឡេង)'
+                  ? 'តារាងភីនអ៊ីនភាសាចិនពេញលេញ (23 ព្យញ្ជនៈ + 36 ស្រៈ + 16 ព្យាង្គរួម)'
                   : selectedDocId === 'zh-phrases'
                   ? 'ឃ្លានិយាយភាសាចិនប្រចាំថ្ងៃ (Everyday Spoken Mandarin)'
                   : selectedDocId === 'zh-hsk-vocab'
@@ -615,7 +621,7 @@ export default function PrintDocsView({
                 {selectedDocId === 'sys-schedule-qr'
                   ? 'បោះពុម្ពបិទលើតុ ឬជញ្ជាំង — ស្គេន QR មុនម៉ោងរៀន និងធីកវត្តមានប្រចាំសប្ដាហ៍ដោយដៃ'
                   : selectedDocId === 'zh-pinyin'
-                  ? 'គន្លឹះអានសំឡេងចិនទាំង ៤, ព្យញ្ជនៈដើម ២៣ តួ និងស្រៈ ២៤ តួ ជាមួយការពន្យល់ខ្មែរ'
+                  ? 'សំឡេងទាំង ៤ + Tone Sandhi, ព្យញ្ជនៈ ២៣, ស្រៈពេញលេញ ៣៦, ព្យាង្គរួម ១៦, ក្បួនសរសេរ និងគូសំឡេង ១៦'
                   : selectedDocId === 'zh-phrases'
                   ? 'ហាត់និយាយ ៥ ឃ្លាចិនក្នុង ១ ថ្ងៃពេលនៅឆ្ងាយពីកុំព្យូទ័រ រួចធីកប្រអប់ ☐ ពេលចាំមាត់!'
                   : selectedDocId === 'zh-hsk-vocab'
@@ -754,9 +760,9 @@ export default function PrintDocsView({
             </div>
           )}
 
-          {/* CHINESE TEMPLATE A: COMPLETE PINYIN (TONES + 23 INITIALS + 24 FINALS) */}
+          {/* CHINESE TEMPLATE A: COMPLETE PINYIN MASTER SHEET */}
           {selectedDocId === 'zh-pinyin' && (
-            <div className="space-y-4 text-[11px]">
+            <div className="space-y-4 text-[10.5px]">
               <div className="print-avoid-break">
                 <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
                   ១. សូរសំឡេងទាំង ៤ + សំឡេងស្រាល (4 Tones / 声调)
@@ -789,7 +795,24 @@ export default function PrintDocsView({
 
               <div className="print-avoid-break">
                 <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
-                  ២. ព្យញ្ជនៈដើមទាំង ២៣ តួ (23 Initials / 声母)
+                  ២. ច្បាប់ប្ដូរសំឡេងពេលនិយាយជាប់គ្នា (Tone Sandhi / 变调)
+                </h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TONE_SANDHI_RULES.map((r) => (
+                    <div key={r.id} className="border border-slate-400 rounded p-2 space-y-1">
+                      <div className="font-bold text-slate-900">{r.title}</div>
+                      <div className="text-[10px] text-slate-700">{r.rule}</div>
+                      <div className="text-[10px] font-mono-num text-red-700 font-bold">
+                        {r.examples.map((ex) => `${ex.hanzi}(${ex.written}→${ex.spoken})`).join(' • ')}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ៣. ព្យញ្ជនៈដើមទាំង ២៣ តួ (23 Initials / 声母)
                 </h3>
                 <div className="grid grid-cols-3 gap-1.5">
                   {PINYIN_INITIALS.map((i) => (
@@ -803,13 +826,56 @@ export default function PrintDocsView({
 
               <div className="print-avoid-break">
                 <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
-                  ៣. ស្រៈទាំង ២៤ តួ (24 Finals / 韵母)
+                  ៤. ស្រៈពេញលេញទាំង {PINYIN_ALL_FINALS.length} តួ (Complete Finals / 韵母)
                 </h3>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {PINYIN_FINALS.map((f) => (
+                  {PINYIN_ALL_FINALS.map((f) => (
                     <div key={f.sym} className="border border-slate-400 rounded p-1.5">
                       <strong className="font-mono-num text-red-700 text-xs">{f.sym}</strong> — {f.kmSound} •{' '}
                       <strong>{f.hanzi}</strong> ({f.pinyin}) {f.km}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ៥. ព្យាង្គអានរួមទាំង ១៦ (整体认读音节) — អានផ្ទាល់កុំបំបែក!
+                </h3>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {WHOLE_SYLLABLES.map((w) => (
+                    <div key={w.syl} className="border border-slate-400 rounded p-1.5">
+                      <strong className="font-mono-num text-red-700">{w.syl}</strong> →{' '}
+                      <strong>{w.hanzi}</strong> ({w.pinyin}) {w.km}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ៦. ក្បួនសរសេរ & ដាក់សញ្ញាសំឡេង Pinyin ទាំង ៤
+                </h3>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PINYIN_SPELLING_RULES.map((sr) => (
+                    <div key={sr.id} className="border border-slate-400 rounded p-2 space-y-0.5">
+                      <div className="font-bold text-slate-900">{sr.title}</div>
+                      <div className="font-mono-num font-bold text-red-700 text-[10px]">{sr.formula}</div>
+                      <div className="text-[10px] text-slate-700">{sr.examples.join(' • ')}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="print-avoid-break">
+                <h3 className="text-xs font-extrabold text-slate-900 mb-1.5">
+                  ៧. តារាងគូសំឡេងទាំង ១៦ (4×4 Tone Pairs)
+                </h3>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {TONE_PAIR_MATRIX.map((tp) => (
+                    <div key={tp.pair} className="border border-slate-400 rounded p-1.5">
+                      <span className="font-mono-num font-bold text-red-700">[{tp.pair}]</span>{' '}
+                      <strong>{tp.hanzi}</strong> ({tp.pinyin}) — {tp.km}
                     </div>
                   ))}
                 </div>

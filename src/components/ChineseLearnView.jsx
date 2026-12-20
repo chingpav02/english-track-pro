@@ -30,13 +30,17 @@ import {
   GraduationCap
 } from 'lucide-react';
 import {
-  CHINESE_TONES,
   PINYIN_INITIALS,
-  PINYIN_FINALS,
   STROKE_ORDER_RULES,
   COMMON_RADICALS,
   CHINESE_LESSONS
 } from '../data/chineseCoreData';
+import {
+  TonesMasterPanel,
+  AllFinalsPanel,
+  WholeSyllablesAndRulesPanel,
+  PinyinBlenderAndQuizPanel
+} from './PinyinLabPanel';
 import {
   ZH_PHRASE_CATEGORIES,
   ZH_DAILY_PHRASES,
@@ -97,9 +101,11 @@ export default function ChineseLearnView({
     const lessonObj = CHINESE_LESSONS.find((l) => l.id === activeLessonId);
     const tabLabels = {
       lessons: 'មេរៀនភាសាចិន HSK 1–6',
-      tones: 'សូរសំឡេងចិនទាំង ៤ (Tones)',
+      tones: '៤ សំឡេង & ច្បាប់ប្ដូរសំឡេង (声调)',
       initials: 'ព្យញ្ជនៈចិន ២៣ តួ (声母)',
-      finals: 'ស្រៈចិន ២៤ តួ (韵母)',
+      finals: 'ស្រៈចិនពេញលេញ ៣៦ តួ (韵母)',
+      whole: 'ព្យាង្គអានរួម ១៦ & ក្បួនសរសេរ Pinyin',
+      blender: 'ម៉ាស៊ីនផ្សំភីនអ៊ីន & តេស្តត្រចៀក',
       strokes: 'ក្បួនគូសអក្សរចិន & Radicals',
       phrases: 'ឃ្លានិយាយចិនប្រចាំថ្ងៃ (60)',
       srs: 'Flashcards SRS ភាសាចិន',
@@ -260,15 +266,6 @@ export default function ChineseLearnView({
   const initialsByGroup = useMemo(() => {
     const map = {};
     PINYIN_INITIALS.forEach((item) => {
-      if (!map[item.group]) map[item.group] = [];
-      map[item.group].push(item);
-    });
-    return Object.entries(map);
-  }, []);
-
-  const finalsByGroup = useMemo(() => {
-    const map = {};
-    PINYIN_FINALS.forEach((item) => {
       if (!map[item.group]) map[item.group] = [];
       map[item.group].push(item);
     });
@@ -657,9 +654,11 @@ export default function ChineseLearnView({
       icon: Languages,
       defaultTab: 'tones',
       tabs: [
-        { id: 'tones', label: '៤ សំឡេង (Tones)' },
+        { id: 'tones', label: '៤ សំឡេង & ប្ដូរសំឡេង' },
         { id: 'initials', label: '២៣ ព្យញ្ជនៈ (声母)' },
-        { id: 'finals', label: '២៤ ស្រៈ (韵母)' },
+        { id: 'finals', label: '៣៦ ស្រៈពេញលេញ (韵母)' },
+        { id: 'whole', label: '១៦ ព្យាង្គរួម & ក្បួន' },
+        { id: 'blender', label: 'ផ្សំសំឡេង & តេស្ត' },
         { id: 'strokes', label: 'ក្បួនគូស & Radicals' }
       ]
     },
@@ -763,69 +762,8 @@ export default function ChineseLearnView({
         )}
       </div>
 
-      {/* ===== 1A. FOUR TONES ===== */}
-      {subTab === 'tones' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                សូរសំឡេងទាំង ៤ + សំឡេងស្រាលក្នុងភាសាចិន (Four Tones / 声调)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                ភាសាចិនសំខាន់បំផុតគឺ «សំឡេង» — ពាក្យដូចគ្នា (ma) ប្ដូរសំឡេង ប្ដូរន័យទាំងស្រុង! ចុចស្ដាប់ម្ដងមួយៗ៖
-              </p>
-            </div>
-            <button
-              onClick={() => speakChinese('妈，麻，马，骂', 0.72)}
-              className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-            >
-              <Volume2 className="w-4 h-4" /> ស្តាប់ប្រៀបធៀបទាំង ៤ (mā má mǎ mà)
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {CHINESE_TONES.map((t) => (
-              <div
-                key={t.id}
-                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-3"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span
-                      className="text-xs font-extrabold px-2.5 py-0.5 rounded-full"
-                      style={{ backgroundColor: t.bg, color: t.color }}
-                    >
-                      {t.num}
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-500">{t.contour}</span>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-900 text-amber-300 font-mono-num text-center font-bold text-sm">
-                    {t.mark}
-                  </div>
-                  <p className="text-xs text-slate-700 leading-relaxed">{t.kmDesc}</p>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
-                  <div>
-                    <div className="flex items-baseline gap-2">
-                      <span className="text-2xl font-extrabold text-slate-900">{t.sampleHanzi}</span>
-                      <span className="text-sm font-mono-num font-bold text-red-600">{t.samplePinyin}</span>
-                    </div>
-                    <div className="text-xs font-semibold text-slate-600">{t.sampleKm}</div>
-                  </div>
-                  <button
-                    onClick={() => speakChinese(t.sampleHanzi, 0.85)}
-                    className="p-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white cursor-pointer"
-                    title="ស្តាប់សំឡេង"
-                  >
-                    <Volume2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* ===== 1A. FOUR TONES + PITCH CURVES + TONE SANDHI + 16 PAIRS ===== */}
+      {subTab === 'tones' && <TonesMasterPanel />}
 
       {/* ===== 1B. 23 PINYIN INITIALS (声母) ===== */}
       {subTab === 'initials' && (
@@ -835,7 +773,7 @@ export default function ChineseLearnView({
               ព្យញ្ជនៈដើមទាំង ២៣ តួ (23 Pinyin Initials / 声母)
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              ចុចលើប្រអប់ព្យញ្ជនៈណាមួយដើម្បីស្តាប់សំឡេងចិនផ្ទាល់ — ផ្ដោតពិសេសលើក្រុមមានខ្យល់ (`p, t, k, q, ch, c`) និងមូរអណ្តាត (`zh, ch, sh, r`)!
+              ចុចលើប្រអប់ព្យញ្ជនៈណាមួយដើម្បីស្តាប់សំឡេងចិនផ្ទាល់ (ឬចុច 0.65x ដើម្បីស្តាប់យឺតៗ) — ផ្ដោតពិសេសលើក្រុមមានខ្យល់ (p, t, k, q, ch, c) និងមូរអណ្តាត (zh, ch, sh, r)!
             </p>
           </div>
 
@@ -846,14 +784,35 @@ export default function ChineseLearnView({
               </h3>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {items.map((item) => (
-                  <button
+                  <div
                     key={item.sym}
                     onClick={() => speakChinese(item.hanzi, 0.85)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        speakChinese(item.hanzi, 0.85);
+                      }
+                    }}
                     className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-red-400 hover:bg-red-50/40 transition cursor-pointer group"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-1">
                       <span className="text-2xl font-extrabold font-mono-num text-red-600">{item.sym}</span>
-                      <Volume2 className="w-4 h-4 text-slate-400 group-hover:text-red-600" />
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            speakChinese(item.hanzi, 0.65);
+                          }}
+                          className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-red-100 text-slate-600 hover:text-red-700 cursor-pointer"
+                          title="ស្តាប់យឺត 0.65x"
+                        >
+                          0.65x
+                        </button>
+                        <Volume2 className="w-4 h-4 text-slate-400 group-hover:text-red-600" />
+                      </div>
                     </div>
                     <div className="text-xs font-bold text-slate-800 mt-1">{item.kmSound}</div>
                     <div className="mt-2 pt-1.5 border-t border-slate-100 flex items-center justify-between text-xs">
@@ -862,7 +821,7 @@ export default function ChineseLearnView({
                       </span>
                       <span className="text-[11px] text-slate-500">{item.km}</span>
                     </div>
-                  </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -870,45 +829,14 @@ export default function ChineseLearnView({
         </div>
       )}
 
-      {/* ===== 1C. 24 PINYIN FINALS (韵母) ===== */}
-      {subTab === 'finals' && (
-        <div className="space-y-4">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <h2 className="text-base font-bold text-slate-900">
-              ស្រៈទាំង ២៤ តួ (24 Pinyin Finals / 韵母)
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              ចុចលើស្រៈនីមួយៗដើម្បីស្តាប់សំឡេងចិនពិត និងគន្លឹះអានជាភាសាខ្មែរ
-            </p>
-          </div>
+      {/* ===== 1C. ALL 36 COMPLETE PINYIN FINALS (韵母) ===== */}
+      {subTab === 'finals' && <AllFinalsPanel />}
 
-          {finalsByGroup.map(([groupName, items]) => (
-            <div key={groupName} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-red-700">{groupName}</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-                {items.map((item) => (
-                  <button
-                    key={item.sym}
-                    onClick={() => speakChinese(item.hanzi, 0.85)}
-                    className="text-left p-3.5 rounded-xl border border-slate-200 hover:border-red-400 hover:bg-red-50/40 transition cursor-pointer group"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xl font-extrabold font-mono-num text-red-600">{item.sym}</span>
-                      <Volume2 className="w-4 h-4 text-slate-400 group-hover:text-red-600" />
-                    </div>
-                    <div className="text-[11px] font-bold text-slate-800 mt-1">{item.kmSound}</div>
-                    <div className="mt-2 pt-1.5 border-t border-slate-100 text-xs">
-                      <span className="font-bold text-slate-900">{item.hanzi}</span>{' '}
-                      <span className="font-mono-num text-slate-500">({item.pinyin})</span>
-                      <div className="text-[11px] text-slate-500">{item.km}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {/* ===== 1C-2. 16 WHOLE SYLLABLES + SPELLING RULES + MINIMAL PAIRS ===== */}
+      {subTab === 'whole' && <WholeSyllablesAndRulesPanel />}
+
+      {/* ===== 1C-3. INTERACTIVE SYLLABLE BLENDER & 4-TONE EAR QUIZ ===== */}
+      {subTab === 'blender' && <PinyinBlenderAndQuizPanel />}
 
       {/* ===== 1D. STROKE ORDER & RADICALS ===== */}
       {subTab === 'strokes' && (
